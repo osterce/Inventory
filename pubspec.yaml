@@ -10,10 +10,36 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # State management
+  flutter_bloc: ^9.1.1
+  # Functional programming helpers
+  dartz: ^0.10.1
+  # Dependency injection
+  get_it: ^8.2.0
+  # Lightweight value equality for Dart objects
+  equatable: ^2.0.5
+  # cryptographic hashes
+  crypto: ^3.0.2
+  # Local database (Drift)
+  drift: ^2.28.2
+  path_provider: ^2.0.15
+  path: ^1.8.3
+  flutter_secure_storage: ^8.0.0
+  # Supabase client
+  supabase_flutter: ^2.10.3
+  # Network/connectivity status
+  connectivity_plus: ^7.0.0
+  # Environment variables
+  flutter_dotenv: ^5.0.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  build_runner: ^2.4.6
+  drift_dev: ^2.7.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - .env
