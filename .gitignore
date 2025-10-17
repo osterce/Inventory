@@ -43,3 +43,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Plugin symlinks and ephemeral
+**/.plugin_symlinks/
+**/ephemeral/
+
+# Drift generated
+*.g.dart
+
+# Env files
+.env
+
+# Ignore pubspec.lock for libraries
+pubspec.lock
