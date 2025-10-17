@@ -15,7 +15,9 @@ import 'features/login/data/datasources/login_remote_data_source.dart';
 import 'features/login/data/datasources/login_local_data_source.dart';
 import 'features/login/data/repository/login_repository.dart';
 import 'features/login/domain/use_cases/login_user.dart';
+import 'features/login/domain/use_cases/register_user.dart';
 import 'features/login/presentation/bloc/login_bloc.dart';
+import 'features/login/presentation/bloc/register_bloc.dart';
 import 'features/login/domain/use_cases/logout_user.dart';
 import 'features/login/presentation/bloc/auth_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -106,6 +108,10 @@ Future<void> initDI() async {
   sl.registerLazySingleton<LoginUser>(
     () => LoginUser(sl.get<LoginRepository>()),
   );
+
+  // Register user use case and bloc
+  sl.registerLazySingleton<RegisterUser>(() => RegisterUser(sl.get<LoginRepository>()));
+  sl.registerFactory(() => RegisterBloc(sl.get<RegisterUser>()));
 
   sl.registerLazySingleton<LogoutUser>(() => LogoutUser(sl.get<LoginRepository>()));
 

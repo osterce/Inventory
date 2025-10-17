@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract class LoginRemoteDataSource {
   Future<Map<String, dynamic>?> signIn(String email, String password);
+  Future<dynamic> signUp(String email, String password);
+  Future<void> signOut();
 }
 
 class LoginRemoteDataSourceImpl implements LoginRemoteDataSource {
@@ -21,6 +23,26 @@ class LoginRemoteDataSourceImpl implements LoginRemoteDataSource {
       return sessionJson;
     } catch (e) {
       // Supabase signIn error (silenced)
+      rethrow;
+    }
+  }
+
+  @override
+  Future<dynamic> signUp(String email, String password) async {
+    try {
+      final res = await client.auth.signUp(email: email, password: password);
+      return res;
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await client.auth.signOut();
+    } catch (e) {
+      // rethrow to let callers decide how to handle it
       rethrow;
     }
   }

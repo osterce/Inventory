@@ -1,7 +1,6 @@
 import '../datasources/login_remote_data_source.dart';
 import '../datasources/login_local_data_source.dart';
 // logging removed for production
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../../../core/data/local/app_database.dart';
 import '../../../../di.dart';
@@ -11,11 +10,14 @@ import 'package:flutter/foundation.dart';
 import 'dart:io' show InternetAddress;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
+import 'package:drift/drift.dart' as d;
+import 'dart:developer' as developer;
 
 import '../../domain/entities/login_result.dart';
 
 abstract class LoginRepository {
   Future<LoginResult> login(String email, String password);
+  Future<LoginResult> register(String email, String password);
   Future<void> logout();
 }
 
@@ -112,6 +114,40 @@ class LoginRepositoryImpl implements LoginRepository {
     }
   }
 
+  @override
+  Future<LoginResult> register(String email, String password) async {
+    try {
+      if (kDebugMode) developer.log('Calling remote.signUp for $email', name: 'LoginRepository');
+      // delegate to remote data source for sign up
+      final res = await remote.signUp(email, password);
+      if (res?.user != null) {
+        final userId = res!.user!.id;
+        final accessToken = res.session?.accessToken;
+        // persist local credentials (hashed) and cache token
+        try {
+          final pwHash = sha256.convert(utf8.encode(password)).toString();
+          final userComp = UsersCompanion(
+            id: d.Value(userId),
+            email: d.Value(email),
+            passwordHash: d.Value(pwHash),
+          );
+          // insert into local DB
+          await db.insertOrUpdateUser(userComp);
+          if (accessToken != null) await local.cacheToken(userId, accessToken);
+        } catch (e) {
+          if (kDebugMode) developer.log('Local persist error: $e', name: 'LoginRepository');
+        }
+        if (kDebugMode) developer.log('Registration succeeded for $email (userId=$userId)', name: 'LoginRepository');
+        return LoginResult(success: true, mode: AuthMode.online);
+      }
+      if (kDebugMode) developer.log('Registration response missing user object for $email', name: 'LoginRepository');
+      return LoginResult(success: false, message: 'Registration failed');
+    } catch (e) {
+      if (kDebugMode) developer.log('Remote signUp error: $e', name: 'LoginRepository');
+      return LoginResult(success: false, message: e.toString());
+    }
+  }
+
   Future<bool> _attemptLocalAuth(String email, String password) async {
     try {
       final user = await db.getUserByEmail(email);
@@ -136,11 +172,9 @@ class LoginRepositoryImpl implements LoginRepository {
   @override
   Future<void> logout() async {
     try {
-      // Try sign out remotely
-      final client = Supabase.instance.client;
-      await client.auth.signOut();
+      await remote.signOut();
     } catch (e) {
-      // sign out remote error (silenced)
+      // remote signOut failed; proceed to clear local token anyway
     }
 
     try {
