@@ -7,6 +7,7 @@ class Users extends Table {
   TextColumn get passwordHash => text().nullable()();
   TextColumn get role => text().withLength(min: 1, max: 100).nullable()();
   BoolColumn get active => boolean().withDefault(Constant(true))();
+  BoolColumn get pendingRemoteInsert => boolean().named('pending_remote_insert').withDefault(Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};

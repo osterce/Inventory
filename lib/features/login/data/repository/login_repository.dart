@@ -11,7 +11,7 @@ import 'dart:io' show InternetAddress;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:drift/drift.dart' as d;
-import 'dart:developer' as developer;
+// logging removed for production
 
 import '../../domain/entities/login_result.dart';
 
@@ -81,6 +81,7 @@ class LoginRepositoryImpl implements LoginRepository {
 
   try {
   final session = await remote.signIn(normEmail, password);
+  
   // remote signIn returned session
   // received session from remote (silent)
   if (session == null) return LoginResult(success: false, message: 'No session returned from remote');
@@ -90,12 +91,18 @@ class LoginRepositoryImpl implements LoginRepository {
         try {
           await local.cacheToken(userId, accessToken);
         } catch (e) {
-          // Non-fatal: failed to cache token (silenced)
+          // Non-fatal: failed to cache token (silenced). Intentionally ignored.
         }
-        // After successful online login, trigger a two-way sync: local -> remote, then remote -> local
+        
+        // After successful online login, trigger a two-way sync: push pending profiles, local -> remote, then remote -> local
         try {
           final sync = sl.get<SyncService>();
+          // Ensure pending profiles get pushed using the active session
+          
+          await sync.pushPendingUserProfiles();
+          
           await sync.syncLocalToRemote();
+          
           await sync.syncRemoteToLocal();
         } catch (_) {}
         return LoginResult(success: true, mode: AuthMode.online);
@@ -122,7 +129,7 @@ class LoginRepositoryImpl implements LoginRepository {
   Future<LoginResult> register(String email, String password) async {
     final normEmail = email.trim().toLowerCase();
     try {
-      if (kDebugMode) developer.log('Calling remote.signUp for $normEmail', name: 'LoginRepository');
+      
       // delegate to remote data source for sign up
       final res = await remote.signUp(normEmail, password);
       if (res?.user != null) {
@@ -141,20 +148,20 @@ class LoginRepositoryImpl implements LoginRepository {
           // Verify insertion
           final maybe = await db.getUserByEmail(normEmail);
           if (maybe == null) {
-            if (kDebugMode) developer.log('Local persist verification failed for $normEmail', name: 'LoginRepository');
+          
             return LoginResult(success: true, mode: AuthMode.online, message: 'Registered remotely but failed to persist locally');
           }
           if (accessToken != null) await local.cacheToken(userId, accessToken);
         } catch (e) {
-          if (kDebugMode) developer.log('Local persist error: $e', name: 'LoginRepository');
+          // Intentionally ignoring local persistence errors for registration flow
         }
-        if (kDebugMode) developer.log('Registration succeeded for $email (userId=$userId)', name: 'LoginRepository');
+        
         return LoginResult(success: true, mode: AuthMode.online);
       }
-      if (kDebugMode) developer.log('Registration response missing user object for $email', name: 'LoginRepository');
+      
       return LoginResult(success: false, message: 'Registration failed');
     } catch (e) {
-      if (kDebugMode) developer.log('Remote signUp error: $e', name: 'LoginRepository');
+      // Remote sign-in failed; returning error message
       return LoginResult(success: false, message: e.toString());
     }
   }

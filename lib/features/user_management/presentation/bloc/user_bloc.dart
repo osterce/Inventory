@@ -18,7 +18,8 @@ class LoadUsers extends UserEvent {
 }
 class CreateUserEvent extends UserEvent {
   final User user;
-  CreateUserEvent(this.user);
+  final String? password;
+  CreateUserEvent(this.user, {this.password});
 }
 class UpdateUserEvent extends UserEvent {
   final User user;
@@ -69,7 +70,7 @@ class UserBloc extends Bloc<UserEvent, UserState> {
   Future<void> _onCreateUser(CreateUserEvent event, Emitter<UserState> emit) async {
     if (kDebugMode) developer.log('CreateUserEvent received: ${event.user.email}', name: 'UserBloc');
     emit(UserLoading());
-    final res = await createUser(event.user);
+  final res = await createUser(event.user, password: event.password);
     if (emit.isDone) return;
     res.fold((f) {
       final msg = (f as dynamic).message;

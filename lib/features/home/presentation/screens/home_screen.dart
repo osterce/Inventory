@@ -20,7 +20,7 @@ class HomeScreen extends StatelessWidget {
 }
 
 class _AppDrawer extends StatelessWidget {
-  const _AppDrawer({Key? key}) : super(key: key);
+  const _AppDrawer();
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +53,7 @@ class _AppDrawer extends StatelessWidget {
                           children: [
                             Text(email ?? 'Invitado', style: const TextStyle(color: Colors.white, fontSize: 16)),
                             const SizedBox(height: 4),
-                            Text('Ver perfil', style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 12)),
+                            Text('Ver perfil', style: TextStyle(color: Colors.white.withAlpha((0.9 * 255).toInt()), fontSize: 12)),
                           ],
                         ),
                       ),

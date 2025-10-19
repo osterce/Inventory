@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed for production
 
 import '../../domain/entities/user.dart';
 import '../../../../core/data/local/app_database.dart' as local_db;
@@ -59,13 +58,12 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
       final branches = await _db.getAllBranches();
       // Trim IDs to avoid mismatches caused by stray whitespace
       final target = branchId.trim();
-      final trimmed = branches.map((b) => {'id': b.id.trim(), 'name': b.name}).toList();
-      if (kDebugMode) developer.log('UserDetailScreen: looking for branch target="$target" among ${trimmed.map((m) => m['id']).toList()}', name: 'UserDetailScreen');
+  // list of branches prepared for fallback diagnostics (not logged in production)
       var matches = branches.where((b) => b.id.trim() == target).toList();
       var match = matches.isNotEmpty ? matches.first : null;
       // Fallback: maybe branch link is stored in userBranches table rather than in widget.user.branchId
       if (match == null) {
-        if (kDebugMode) developer.log('UserDetailScreen: branch id "$branchId" not found directly. Checking userBranches...', name: 'UserDetailScreen');
+        // branch id not found directly. Checking userBranches...
         final userBranches = await _db.getAllUserBranches();
         local_db.UserBranche? ub;
         try {
@@ -75,17 +73,15 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
         }
         if (ub != null) {
           final linkId = ub.branchId.trim();
-          if (kDebugMode) developer.log('UserDetailScreen: found userBranches link for user ${widget.user.id} -> $linkId', name: 'UserDetailScreen');
+          // found userBranches link for user
           matches = branches.where((b) => b.id.trim() == linkId).toList();
           match = matches.isNotEmpty ? matches.first : null;
         }
       }
       if (match == null) {
-        if (kDebugMode) {
-          developer.log('UserDetailScreen: branch id "$branchId" not found locally. Available branches (id->name): ${trimmed}', name: 'UserDetailScreen');
-        }
+        // branch id not found locally. Available branches (id->name): ${trimmed}
       } else {
-        if (kDebugMode) developer.log('UserDetailScreen: found branch ${match.id} -> ${match.name}', name: 'UserDetailScreen');
+        // found branch ${match.id} -> ${match.name}
       }
       setState(() {
         _branchName = match?.name;

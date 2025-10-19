@@ -1,11 +1,11 @@
 import '../../../../core/data/local/app_database.dart' as local_db;
 import 'package:drift/drift.dart' show Value;
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed for production
 import '../../domain/entities/user.dart' as domain;
 
 abstract class UserLocalDataSource {
   Future<void> createUser(domain.User user);
+  Future<void> markUserPendingRemoteInsert(String userId);
   Future<List<domain.User>> getUsers({String? roleId, String? branchId});
   Future<void> updateUser(domain.User user);
   Future<void> deleteUser(String userId);
@@ -17,9 +17,7 @@ class UserLocalDataSourceImpl implements UserLocalDataSource {
 
   @override
   Future<void> createUser(domain.User user) async {
-    if (kDebugMode) developer.log('UserLocalDataSource.createUser inserting ${user.email}', name: 'UserLocalDataSource');
     final roleValue = user.roleId.isEmpty ? 'user' : user.roleId;
-    if (user.roleId.isEmpty && kDebugMode) developer.log('No role provided for ${user.email}, applying default role="user"', name: 'UserLocalDataSource');
     await db.insertOrUpdateUser(local_db.UsersCompanion(
       id: Value(user.id),
       email: Value(user.email),
@@ -28,13 +26,22 @@ class UserLocalDataSourceImpl implements UserLocalDataSource {
       role: Value(roleValue),
       active: Value(true),
     ));
-    if (kDebugMode) developer.log('UserLocalDataSource.createUser inserted user row for ${user.email}', name: 'UserLocalDataSource');
     // link user to branch
     await db.insertUserBranch(local_db.UserBranchesCompanion(
       userId: Value(user.id),
       branchId: Value(user.branchId),
     ));
-    if (kDebugMode) developer.log('UserLocalDataSource.createUser inserted user_branch link for ${user.email} -> ${user.branchId}', name: 'UserLocalDataSource');
+  }
+
+  @override
+  Future<void> markUserPendingRemoteInsert(String userId) async {
+    // Use raw SQL update until generated companions are regenerated
+    try {
+      await db.customStatement("UPDATE users SET pending_remote_insert = 1 WHERE id = ?", [userId]);
+    } catch (_) {
+      // fallback: string interpolation (should not happen normally)
+      await db.customStatement("UPDATE users SET pending_remote_insert = 1 WHERE id = '$userId'");
+    }
   }
 
   @override
@@ -79,7 +86,6 @@ class UserLocalDataSourceImpl implements UserLocalDataSource {
   @override
   Future<void> updateUser(domain.User user) async {
     final roleValue = user.roleId.isEmpty ? 'user' : user.roleId;
-    if (user.roleId.isEmpty && kDebugMode) developer.log('No role provided for ${user.email} on update, applying default role="user"', name: 'UserLocalDataSource');
     await db.insertOrUpdateUser(local_db.UsersCompanion(
       id: Value(user.id),
       email: Value(user.email),
@@ -93,6 +99,9 @@ class UserLocalDataSourceImpl implements UserLocalDataSource {
       userId: Value(user.id),
       branchId: Value(user.branchId),
     ));
-    if (kDebugMode) developer.log('UserLocalDataSource.updateUser inserted user_branch link for ${user.email} -> ${user.branchId}', name: 'UserLocalDataSource');
+    
+    
+    
+    
   }
 }

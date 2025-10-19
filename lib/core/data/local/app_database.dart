@@ -7,7 +7,7 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +34,20 @@ class AppDatabase extends _$AppDatabase {
               await customStatement('ALTER TABLE roles ADD COLUMN is_active INTEGER DEFAULT 1');
             } catch (_) {}
           }
+          // If upgrading to schema 7, add pending_remote_insert to users
+          if (from < 7) {
+            try {
+              await customStatement('ALTER TABLE users ADD COLUMN pending_remote_insert INTEGER DEFAULT 0');
+            } catch (_) {}
+          }
+        },
+        // Ensure critical columns exist even if the DB was copied or the app was
+        // reinstalled without running migrations. This runs on every open and
+        // safely attempts to add missing columns (errors are ignored).
+        beforeOpen: (details) async {
+          try {
+            await customStatement('ALTER TABLE users ADD COLUMN pending_remote_insert INTEGER DEFAULT 0');
+          } catch (_) {}
         },
       );
 
@@ -72,6 +86,9 @@ class AppDatabase extends _$AppDatabase {
   // UserBranches DAO (generated data class is UserBranche)
   Future<List<UserBranche>> getAllUserBranches() => select(userBranches).get();
   Future<void> insertUserBranch(Insertable<UserBranche> ub) => into(userBranches).insert(ub);
+  Future<void> insertOrUpdateUserBranch(Insertable<UserBranche> ub) async {
+    await into(userBranches).insertOnConflictUpdate(ub);
+  }
   Future<void> deleteUserBranch(String userId, String branchId) async {
     await (delete(userBranches)..where((t) => t.userId.equals(userId) & t.branchId.equals(branchId))).go();
   }

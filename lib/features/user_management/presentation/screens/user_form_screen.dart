@@ -4,9 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/user_bloc.dart';
 import '../../domain/entities/user.dart';
 import 'package:inventory/di.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 import 'package:inventory/core/data/local/app_database.dart' as local_db;
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// centralized logger
+import 'package:inventory/core/utils/app_logger.dart';
+// import 'package:flutter/foundation.dart'; // unused
 
 class UserFormScreen extends StatefulWidget {
   final User? user;
@@ -19,6 +21,8 @@ class UserFormScreen extends StatefulWidget {
 class _UserFormScreenState extends State<UserFormScreen> {
   final _email = TextEditingController();
   final _name = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
   List<local_db.Role> _roles = [];
   List<local_db.Branche> _branches = [];
   String? _selectedRoleId;
@@ -104,7 +108,14 @@ class _UserFormScreenState extends State<UserFormScreen> {
               setState(() => _selectedBranchId = v);
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          // Password fields (only used when creating a new user)
+          if (widget.user == null) ...[
+            TextField(controller: _password, decoration: const InputDecoration(labelText: 'Contraseña'), obscureText: true),
+            const SizedBox(height: 8),
+            TextField(controller: _confirm, decoration: const InputDecoration(labelText: 'Confirmar Contraseña'), obscureText: true),
+            const SizedBox(height: 12),
+          ],
           ElevatedButton(
             onPressed: () {
               // Emit create/update event and listen once for result to return success to caller
@@ -126,6 +137,18 @@ class _UserFormScreenState extends State<UserFormScreen> {
               });
 
               if (widget.user == null) {
+                // Validate passwords
+                final pwd = _password.text;
+                final conf = _confirm.text;
+                if (pwd.isEmpty || conf.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La contraseña y su confirmación son requeridas')));
+                  return;
+                }
+                if (pwd != conf) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Las contraseñas no coinciden')));
+                  return;
+                }
+
                 final u = User(
                   id: DateTime.now().millisecondsSinceEpoch.toString(),
                   email: _email.text.trim(),
@@ -133,14 +156,16 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   roleId: _selectedRoleId ?? '',
                   branchId: _selectedBranchId ?? '',
                 );
-                if (kDebugMode) {
-                  developer.log('UserForm: creating user with values', name: 'user_form', error: null, stackTrace: null);
-                  developer.log('email=${u.email}', name: 'user_form');
-                  developer.log('name=${u.name}', name: 'user_form');
-                  developer.log('roleId=${u.roleId}', name: 'user_form');
-                  developer.log('branchId=${u.branchId}', name: 'user_form');
+                // Log payload and debug info
+                AppLogger.d('UserFormScreen: creating user localId=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'UserFormScreen');
+                AppLogger.d('UserFormScreen: password present=${pwd.isNotEmpty}', name: 'UserFormScreen');
+                try {
+                  final client = sl.get<supa.SupabaseClient>();
+                  AppLogger.d('UserFormScreen: currentAuthUser=${client.auth.currentUser?.id} email=${client.auth.currentUser?.email}', name: 'UserFormScreen');
+                } catch (e) {
+                  AppLogger.d('UserFormScreen: failed to read Supabase client from DI: $e', name: 'UserFormScreen');
                 }
-                bloc.add(CreateUserEvent(u));
+                bloc.add(CreateUserEvent(u, password: pwd));
               } else {
                 final old = widget.user!;
                 final u = User(
@@ -150,11 +175,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   roleId: _selectedRoleId ?? old.roleId,
                   branchId: _selectedBranchId ?? old.branchId,
                 );
-                if (kDebugMode) {
-                  developer.log('UserForm: updating user id=${old.id}', name: 'user_form');
-                  developer.log('old: email=${old.email}, name=${old.name}, roleId=${old.roleId}, branchId=${old.branchId}', name: 'user_form');
-                  developer.log('new: email=${u.email}, name=${u.name}, roleId=${u.roleId}, branchId=${u.branchId}', name: 'user_form');
-                }
+                AppLogger.d('UserFormScreen: updating user id=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'UserFormScreen');
                 bloc.add(UpdateUserEvent(u));
               }
               // If bloc never emits (shouldn't happen) the screen will remain until a result or back pressed.

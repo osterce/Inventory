@@ -18,12 +18,12 @@ class UserRepositoryImpl implements UserRepository {
   UserRepositoryImpl({required this.local, required this.remote, required this.syncService, required this.connectivity});
 
   @override
-  Future<Either<Failure, domain.User>> createUser(domain.User user) async {
+  Future<Either<Failure, domain.User>> createUser(domain.User user, {String? password}) async {
     try {
-      if (kDebugMode) developer.log('UserRepository.createUser start: ${user.email}', name: 'UserRepository');
+      
       // create local first
       await local.createUser(user);
-      if (kDebugMode) developer.log('Local createUser succeeded for ${user.email}', name: 'UserRepository');
+      
       // attempt remote if online
   final dynamic connRaw = await connectivity.checkConnectivity();
   final bool online;
@@ -36,16 +36,24 @@ class UserRepositoryImpl implements UserRepository {
   }
   if (online) {
         try {
-          if (kDebugMode) developer.log('Connectivity online, attempting remote.createUser for ${user.email}', name: 'UserRepository');
-          await remote.createUser(user);
-          if (kDebugMode) developer.log('Remote createUser succeeded for ${user.email}', name: 'UserRepository');
+          
+          final inserted = await remote.createUser(user, password: password);
+          if (inserted) {
+            
+          } else {
+            
+            // mark local row as pending remote insert
+            try {
+              await local.markUserPendingRemoteInsert(user.id);
+            } catch (_) {}
+          }
           await syncService.syncLocalToRemote();
-          if (kDebugMode) developer.log('syncLocalToRemote completed after creating ${user.email}', name: 'UserRepository');
+          
         } catch (_) {}
       }
       return Right(user);
     } catch (e) {
-      if (kDebugMode) developer.log('UserRepository.createUser failed: $e', name: 'UserRepository');
+      
       return Left(Failure(e.toString()));
     }
   }
@@ -54,7 +62,19 @@ class UserRepositoryImpl implements UserRepository {
   Future<Either<Failure, List<domain.User>>> getUsers({String? roleId, String? branchId}) async {
     try {
       final users = await local.getUsers(roleId: roleId, branchId: branchId);
-      return Right(users);
+      // Distinguish numeric local ids from remote UUIDs for logging.
+      final numericId = RegExp(r'^\d+4');
+      final localOnly = users.where((u) => numericId.hasMatch(u.id)).toList();
+      final remoteOnly = users.where((u) => !numericId.hasMatch(u.id)).toList();
+      if (kDebugMode) {
+        final ids = users.map((u) => u.id).toList();
+        developer.log('UserRepositoryImpl.getUsers: fetched=${users.length} localOnly=${localOnly.length} remoteOnly=${remoteOnly.length} ids=$ids', name: 'UserRepository');
+      }
+      // Return combined list: local-created first, then remote users.
+      final combined = <domain.User>[];
+      combined.addAll(localOnly);
+      combined.addAll(remoteOnly);
+      return Right(combined);
     } catch (e) {
       return Left(Failure(e.toString()));
     }
@@ -75,7 +95,13 @@ class UserRepositoryImpl implements UserRepository {
   }
   if (online) {
         try {
-          await remote.updateUser(user);
+          final updated = await remote.updateUser(user);
+          if (!updated) {
+            // If remote update wasn't performed (no session or mismatch), mark pending
+            try {
+              await local.markUserPendingRemoteInsert(user.id);
+            } catch (_) {}
+          }
           await syncService.syncLocalToRemote();
         } catch (_) {}
       }

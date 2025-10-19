@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/utils/app_logger.dart';
 import '../bloc/user_bloc.dart';
 import '../../domain/entities/user.dart';
 
@@ -16,6 +17,7 @@ class _UserListScreenState extends State<UserListScreen> {
     super.initState();
     // Load users when screen is first shown (post-frame to avoid context issues)
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      AppLogger.d('UserListScreen: requesting LoadUsers', name: 'UserListScreen');
       context.read<UserBloc>().add(LoadUsers());
     });
   }
@@ -37,6 +39,10 @@ class _UserListScreenState extends State<UserListScreen> {
         if (state is UserLoading) return const Center(child: CircularProgressIndicator());
         if (state is UsersLoaded) {
           final users = List.of(state.users);
+          {
+            final ids = users.map((u) => u.id).toList();
+            AppLogger.d('UserListScreen: UsersLoaded count=${users.length} ids=$ids', name: 'UserListScreen');
+          }
           users.sort((a, b) => (b.active ? 1 : 0).compareTo(a.active ? 1 : 0)); // active first
           return ListView.builder(
             itemCount: users.length,
@@ -74,8 +80,7 @@ class _UserListScreenState extends State<UserListScreen> {
                       inactiveThumbColor: Colors.grey,
                       onChanged: (val) {
                         final toggled = User(id: u.id, email: u.email, name: u.name, active: val, roleId: u.roleId, branchId: u.branchId);
-                        // ignore: avoid_print
-                        print('[user_list] toggling user ${u.id} active ${u.active} -> $val');
+                        AppLogger.d('[user_list] toggling user ${u.id} active ${u.active} -> $val', name: 'UserListScreen');
                         context.read<UserBloc>().add(UpdateUserEvent(toggled));
                       },
                     ),
