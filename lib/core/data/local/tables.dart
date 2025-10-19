@@ -31,6 +31,7 @@ class Roles extends Table {
   TextColumn get description => text().nullable()();
   // JSON string or serialized permissions
   TextColumn get permissions => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(Constant(true))();
   DateTimeColumn get createdAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime().nullable()();
 

@@ -59,6 +59,7 @@ class _RoleFormScreenState extends State<RoleFormScreen> {
 
               if (widget.role == null) {
                 final r = Role(id: DateTime.now().millisecondsSinceEpoch.toString(), name: _name.text.trim(), description: _description.text.trim().isEmpty ? null : _description.text.trim(), permissions: _permissions.text.trim().isEmpty ? null : _permissions.text.trim());
+                debugPrint('RoleFormScreen: creating role ${r.id} name=${r.name}');
                 bloc.add(CreateRoleEvent(r));
               } else {
                 final old = widget.role!;

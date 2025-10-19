@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/role_bloc.dart';
+import '../../domain/entities/role.dart' as domain;
 
 class RoleListScreen extends StatefulWidget {
   const RoleListScreen({super.key});
@@ -59,7 +60,31 @@ class _RoleListScreenState extends State<RoleListScreen> {
                         if (res == true) bloc.add(LoadRoles());
                       },
                     ),
-                    IconButton(icon: const Icon(Icons.delete), onPressed: () => context.read<RoleBloc>().add(DeleteRoleEvent(r.id))),
+                    Switch.adaptive(
+                      value: r.isActive,
+                      activeColor: Colors.green,
+                      inactiveThumbColor: Colors.grey,
+                      onChanged: (val) {
+                        // log toggle action
+                        // Use dart:developer.log for structured logs during debug
+                        // Note: keep lightweight in UI
+                        // create a new Role with toggled isActive and dispatch update
+                        final updated = domain.Role(
+                          id: r.id,
+                          name: r.name,
+                          description: r.description,
+                          permissions: r.permissions,
+                          isActive: val,
+                          createdAt: r.createdAt,
+                          updatedAt: r.updatedAt,
+                        );
+                        // developer.log is used in other places; import not needed here since file-level import absent
+                        // but to avoid extra imports we will call through context debugPrint as well
+                        // call bloc and log
+                        debugPrint('RoleListScreen: toggled role ${r.id} -> isActive=$val');
+                        context.read<RoleBloc>().add(UpdateRoleEvent(updated));
+                      },
+                    ),
                   ]),
                 );
               },

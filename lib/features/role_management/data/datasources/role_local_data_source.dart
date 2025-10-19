@@ -30,6 +30,7 @@ class RoleLocalDataSourceImpl implements RoleLocalDataSource {
       // permissions
       // createdAt/updatedAt omitted on insert (db default)
       permissions: role.permissions == null || role.permissions!.isEmpty ? const Value.absent() : Value(role.permissions!),
+      isActive: Value(role.isActive),
     ));
   }
 
@@ -41,7 +42,7 @@ class RoleLocalDataSourceImpl implements RoleLocalDataSource {
   @override
   Future<List<domain.Role>> getRoles() async {
     final rows = await db.getAllRoles();
-    return rows.map((r) => domain.Role(id: r.id, name: r.name, description: r.description, permissions: r.permissions, createdAt: r.createdAt, updatedAt: r.updatedAt)).toList();
+  return rows.map((r) => domain.Role(id: r.id, name: r.name, description: r.description, permissions: r.permissions, isActive: r.isActive, createdAt: r.createdAt, updatedAt: r.updatedAt)).toList();
   }
 
   @override
@@ -52,6 +53,7 @@ class RoleLocalDataSourceImpl implements RoleLocalDataSource {
       name: Value(role.name),
       description: role.description == null || role.description!.isEmpty ? const Value.absent() : Value(role.description!),
       permissions: role.permissions == null || role.permissions!.isEmpty ? const Value.absent() : Value(role.permissions!),
+      isActive: Value(role.isActive),
     ));
   }
 }

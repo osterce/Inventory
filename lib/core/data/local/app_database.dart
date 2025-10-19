@@ -7,7 +7,7 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -26,6 +26,12 @@ class AppDatabase extends _$AppDatabase {
             } catch (_) {}
             try {
               await customStatement('ALTER TABLE branches ADD COLUMN updated_at TEXT');
+            } catch (_) {}
+          }
+          // If upgrading to schema 6, add is_active to roles
+          if (from < 6) {
+            try {
+              await customStatement('ALTER TABLE roles ADD COLUMN is_active INTEGER DEFAULT 1');
             } catch (_) {}
           }
         },

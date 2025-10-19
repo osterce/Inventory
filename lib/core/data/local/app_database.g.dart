@@ -1154,6 +1154,21 @@ class $RolesTable extends Roles with TableInfo<$RolesTable, Role> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: Constant(true),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1182,6 +1197,7 @@ class $RolesTable extends Roles with TableInfo<$RolesTable, Role> {
     name,
     description,
     permissions,
+    isActive,
     createdAt,
     updatedAt,
   ];
@@ -1228,6 +1244,12 @@ class $RolesTable extends Roles with TableInfo<$RolesTable, Role> {
         ),
       );
     }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1267,6 +1289,11 @@ class $RolesTable extends Roles with TableInfo<$RolesTable, Role> {
         DriftSqlType.string,
         data['${effectivePrefix}permissions'],
       ),
+      isActive:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.bool,
+            data['${effectivePrefix}is_active'],
+          )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1289,6 +1316,7 @@ class Role extends DataClass implements Insertable<Role> {
   final String name;
   final String? description;
   final String? permissions;
+  final bool isActive;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   const Role({
@@ -1296,6 +1324,7 @@ class Role extends DataClass implements Insertable<Role> {
     required this.name,
     this.description,
     this.permissions,
+    required this.isActive,
     this.createdAt,
     this.updatedAt,
   });
@@ -1310,6 +1339,7 @@ class Role extends DataClass implements Insertable<Role> {
     if (!nullToAbsent || permissions != null) {
       map['permissions'] = Variable<String>(permissions);
     }
+    map['is_active'] = Variable<bool>(isActive);
     if (!nullToAbsent || createdAt != null) {
       map['created_at'] = Variable<DateTime>(createdAt);
     }
@@ -1331,6 +1361,7 @@ class Role extends DataClass implements Insertable<Role> {
           permissions == null && nullToAbsent
               ? const Value.absent()
               : Value(permissions),
+      isActive: Value(isActive),
       createdAt:
           createdAt == null && nullToAbsent
               ? const Value.absent()
@@ -1352,6 +1383,7 @@ class Role extends DataClass implements Insertable<Role> {
       name: serializer.fromJson<String>(json['name']),
       description: serializer.fromJson<String?>(json['description']),
       permissions: serializer.fromJson<String?>(json['permissions']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
@@ -1364,6 +1396,7 @@ class Role extends DataClass implements Insertable<Role> {
       'name': serializer.toJson<String>(name),
       'description': serializer.toJson<String?>(description),
       'permissions': serializer.toJson<String?>(permissions),
+      'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime?>(createdAt),
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
@@ -1374,6 +1407,7 @@ class Role extends DataClass implements Insertable<Role> {
     String? name,
     Value<String?> description = const Value.absent(),
     Value<String?> permissions = const Value.absent(),
+    bool? isActive,
     Value<DateTime?> createdAt = const Value.absent(),
     Value<DateTime?> updatedAt = const Value.absent(),
   }) => Role(
@@ -1381,6 +1415,7 @@ class Role extends DataClass implements Insertable<Role> {
     name: name ?? this.name,
     description: description.present ? description.value : this.description,
     permissions: permissions.present ? permissions.value : this.permissions,
+    isActive: isActive ?? this.isActive,
     createdAt: createdAt.present ? createdAt.value : this.createdAt,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
@@ -1392,6 +1427,7 @@ class Role extends DataClass implements Insertable<Role> {
           data.description.present ? data.description.value : this.description,
       permissions:
           data.permissions.present ? data.permissions.value : this.permissions,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1404,6 +1440,7 @@ class Role extends DataClass implements Insertable<Role> {
           ..write('name: $name, ')
           ..write('description: $description, ')
           ..write('permissions: $permissions, ')
+          ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1411,8 +1448,15 @@ class Role extends DataClass implements Insertable<Role> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, description, permissions, createdAt, updatedAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    description,
+    permissions,
+    isActive,
+    createdAt,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1421,6 +1465,7 @@ class Role extends DataClass implements Insertable<Role> {
           other.name == this.name &&
           other.description == this.description &&
           other.permissions == this.permissions &&
+          other.isActive == this.isActive &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1430,6 +1475,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
   final Value<String> name;
   final Value<String?> description;
   final Value<String?> permissions;
+  final Value<bool> isActive;
   final Value<DateTime?> createdAt;
   final Value<DateTime?> updatedAt;
   final Value<int> rowid;
@@ -1438,6 +1484,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
     this.name = const Value.absent(),
     this.description = const Value.absent(),
     this.permissions = const Value.absent(),
+    this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1447,6 +1494,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
     required String name,
     this.description = const Value.absent(),
     this.permissions = const Value.absent(),
+    this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1457,6 +1505,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
     Expression<String>? name,
     Expression<String>? description,
     Expression<String>? permissions,
+    Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -1466,6 +1515,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
       if (name != null) 'name': name,
       if (description != null) 'description': description,
       if (permissions != null) 'permissions': permissions,
+      if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1477,6 +1527,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
     Value<String>? name,
     Value<String?>? description,
     Value<String?>? permissions,
+    Value<bool>? isActive,
     Value<DateTime?>? createdAt,
     Value<DateTime?>? updatedAt,
     Value<int>? rowid,
@@ -1486,6 +1537,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
       name: name ?? this.name,
       description: description ?? this.description,
       permissions: permissions ?? this.permissions,
+      isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1507,6 +1559,9 @@ class RolesCompanion extends UpdateCompanion<Role> {
     if (permissions.present) {
       map['permissions'] = Variable<String>(permissions.value);
     }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1526,6 +1581,7 @@ class RolesCompanion extends UpdateCompanion<Role> {
           ..write('name: $name, ')
           ..write('description: $description, ')
           ..write('permissions: $permissions, ')
+          ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2378,6 +2434,7 @@ typedef $$RolesTableCreateCompanionBuilder =
       required String name,
       Value<String?> description,
       Value<String?> permissions,
+      Value<bool> isActive,
       Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
       Value<int> rowid,
@@ -2388,6 +2445,7 @@ typedef $$RolesTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String?> description,
       Value<String?> permissions,
+      Value<bool> isActive,
       Value<DateTime?> createdAt,
       Value<DateTime?> updatedAt,
       Value<int> rowid,
@@ -2418,6 +2476,11 @@ class $$RolesTableFilterComposer extends Composer<_$AppDatabase, $RolesTable> {
 
   ColumnFilters<String> get permissions => $composableBuilder(
     column: $table.permissions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2461,6 +2524,11 @@ class $$RolesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2496,6 +2564,9 @@ class $$RolesTableAnnotationComposer
     column: $table.permissions,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2536,6 +2607,7 @@ class $$RolesTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<String?> permissions = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
                 Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2544,6 +2616,7 @@ class $$RolesTableTableManager
                 name: name,
                 description: description,
                 permissions: permissions,
+                isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -2554,6 +2627,7 @@ class $$RolesTableTableManager
                 required String name,
                 Value<String?> description = const Value.absent(),
                 Value<String?> permissions = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
                 Value<DateTime?> createdAt = const Value.absent(),
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2562,6 +2636,7 @@ class $$RolesTableTableManager
                 name: name,
                 description: description,
                 permissions: permissions,
+                isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

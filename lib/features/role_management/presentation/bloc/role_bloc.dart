@@ -49,10 +49,17 @@ class RoleBloc extends Bloc<RoleEvent, RoleState> {
   }
 
   Future<void> _onUpdateRole(UpdateRoleEvent event, Emitter<RoleState> emit) async {
+    if (kDebugMode) developer.log('RoleBloc: _onUpdateRole id=${event.role.id} isActive=${event.role.isActive}');
     emit(RoleLoading());
     final res = await updateRole(event.role);
     if (emit.isDone) return;
-    res.fold((f) => emit(RoleOperationFailure((f as dynamic).message)), (_) => emit(RoleOperationSuccess()));
+    res.fold((f) {
+      if (kDebugMode) developer.log('RoleBloc: update failed id=${event.role.id} msg=${(f as dynamic).message}');
+      emit(RoleOperationFailure((f as dynamic).message));
+    }, (_) {
+      if (kDebugMode) developer.log('RoleBloc: update succeeded id=${event.role.id}');
+      emit(RoleOperationSuccess());
+    });
   }
 
   Future<void> _onDeleteRole(DeleteRoleEvent event, Emitter<RoleState> emit) async {
