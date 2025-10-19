@@ -30,6 +30,19 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 255,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _passwordHashMeta = const VerificationMeta(
     'passwordHash',
   );
@@ -68,7 +81,14 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     defaultValue: Constant(true),
   );
   @override
-  List<GeneratedColumn> get $columns => [id, email, passwordHash, role, active];
+  List<GeneratedColumn> get $columns => [
+    id,
+    email,
+    name,
+    passwordHash,
+    role,
+    active,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -93,6 +113,12 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
       );
     } else if (isInserting) {
       context.missing(_emailMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
     }
     if (data.containsKey('password_hash')) {
       context.handle(
@@ -134,6 +160,10 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
             DriftSqlType.string,
             data['${effectivePrefix}email'],
           )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      ),
       passwordHash: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}password_hash'],
@@ -159,12 +189,14 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
 class User extends DataClass implements Insertable<User> {
   final String id;
   final String email;
+  final String? name;
   final String? passwordHash;
   final String? role;
   final bool active;
   const User({
     required this.id,
     required this.email,
+    this.name,
     this.passwordHash,
     this.role,
     required this.active,
@@ -174,6 +206,9 @@ class User extends DataClass implements Insertable<User> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['email'] = Variable<String>(email);
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
+    }
     if (!nullToAbsent || passwordHash != null) {
       map['password_hash'] = Variable<String>(passwordHash);
     }
@@ -188,6 +223,7 @@ class User extends DataClass implements Insertable<User> {
     return UsersCompanion(
       id: Value(id),
       email: Value(email),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
       passwordHash:
           passwordHash == null && nullToAbsent
               ? const Value.absent()
@@ -205,6 +241,7 @@ class User extends DataClass implements Insertable<User> {
     return User(
       id: serializer.fromJson<String>(json['id']),
       email: serializer.fromJson<String>(json['email']),
+      name: serializer.fromJson<String?>(json['name']),
       passwordHash: serializer.fromJson<String?>(json['passwordHash']),
       role: serializer.fromJson<String?>(json['role']),
       active: serializer.fromJson<bool>(json['active']),
@@ -216,6 +253,7 @@ class User extends DataClass implements Insertable<User> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'email': serializer.toJson<String>(email),
+      'name': serializer.toJson<String?>(name),
       'passwordHash': serializer.toJson<String?>(passwordHash),
       'role': serializer.toJson<String?>(role),
       'active': serializer.toJson<bool>(active),
@@ -225,12 +263,14 @@ class User extends DataClass implements Insertable<User> {
   User copyWith({
     String? id,
     String? email,
+    Value<String?> name = const Value.absent(),
     Value<String?> passwordHash = const Value.absent(),
     Value<String?> role = const Value.absent(),
     bool? active,
   }) => User(
     id: id ?? this.id,
     email: email ?? this.email,
+    name: name.present ? name.value : this.name,
     passwordHash: passwordHash.present ? passwordHash.value : this.passwordHash,
     role: role.present ? role.value : this.role,
     active: active ?? this.active,
@@ -239,6 +279,7 @@ class User extends DataClass implements Insertable<User> {
     return User(
       id: data.id.present ? data.id.value : this.id,
       email: data.email.present ? data.email.value : this.email,
+      name: data.name.present ? data.name.value : this.name,
       passwordHash:
           data.passwordHash.present
               ? data.passwordHash.value
@@ -253,6 +294,7 @@ class User extends DataClass implements Insertable<User> {
     return (StringBuffer('User(')
           ..write('id: $id, ')
           ..write('email: $email, ')
+          ..write('name: $name, ')
           ..write('passwordHash: $passwordHash, ')
           ..write('role: $role, ')
           ..write('active: $active')
@@ -261,13 +303,14 @@ class User extends DataClass implements Insertable<User> {
   }
 
   @override
-  int get hashCode => Object.hash(id, email, passwordHash, role, active);
+  int get hashCode => Object.hash(id, email, name, passwordHash, role, active);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is User &&
           other.id == this.id &&
           other.email == this.email &&
+          other.name == this.name &&
           other.passwordHash == this.passwordHash &&
           other.role == this.role &&
           other.active == this.active);
@@ -276,6 +319,7 @@ class User extends DataClass implements Insertable<User> {
 class UsersCompanion extends UpdateCompanion<User> {
   final Value<String> id;
   final Value<String> email;
+  final Value<String?> name;
   final Value<String?> passwordHash;
   final Value<String?> role;
   final Value<bool> active;
@@ -283,6 +327,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   const UsersCompanion({
     this.id = const Value.absent(),
     this.email = const Value.absent(),
+    this.name = const Value.absent(),
     this.passwordHash = const Value.absent(),
     this.role = const Value.absent(),
     this.active = const Value.absent(),
@@ -291,6 +336,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   UsersCompanion.insert({
     required String id,
     required String email,
+    this.name = const Value.absent(),
     this.passwordHash = const Value.absent(),
     this.role = const Value.absent(),
     this.active = const Value.absent(),
@@ -300,6 +346,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   static Insertable<User> custom({
     Expression<String>? id,
     Expression<String>? email,
+    Expression<String>? name,
     Expression<String>? passwordHash,
     Expression<String>? role,
     Expression<bool>? active,
@@ -308,6 +355,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (email != null) 'email': email,
+      if (name != null) 'name': name,
       if (passwordHash != null) 'password_hash': passwordHash,
       if (role != null) 'role': role,
       if (active != null) 'active': active,
@@ -318,6 +366,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   UsersCompanion copyWith({
     Value<String>? id,
     Value<String>? email,
+    Value<String?>? name,
     Value<String?>? passwordHash,
     Value<String?>? role,
     Value<bool>? active,
@@ -326,6 +375,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return UsersCompanion(
       id: id ?? this.id,
       email: email ?? this.email,
+      name: name ?? this.name,
       passwordHash: passwordHash ?? this.passwordHash,
       role: role ?? this.role,
       active: active ?? this.active,
@@ -341,6 +391,9 @@ class UsersCompanion extends UpdateCompanion<User> {
     }
     if (email.present) {
       map['email'] = Variable<String>(email.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
     }
     if (passwordHash.present) {
       map['password_hash'] = Variable<String>(passwordHash.value);
@@ -362,6 +415,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return (StringBuffer('UsersCompanion(')
           ..write('id: $id, ')
           ..write('email: $email, ')
+          ..write('name: $name, ')
           ..write('passwordHash: $passwordHash, ')
           ..write('role: $role, ')
           ..write('active: $active, ')
@@ -418,17 +472,53 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
   @override
-  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
-    'phone',
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: Constant(true),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
     aliasedName,
     true,
-    type: DriftSqlType.string,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, name, address, city, phone];
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    address,
+    city,
+    isActive,
+    createdAt,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -466,10 +556,22 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
         city.isAcceptableOrUnknown(data['city']!, _cityMeta),
       );
     }
-    if (data.containsKey('phone')) {
+    if (data.containsKey('is_active')) {
       context.handle(
-        _phoneMeta,
-        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
     return context;
@@ -499,9 +601,18 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
         DriftSqlType.string,
         data['${effectivePrefix}city'],
       ),
-      phone: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}phone'],
+      isActive:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.bool,
+            data['${effectivePrefix}is_active'],
+          )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
       ),
     );
   }
@@ -517,13 +628,17 @@ class Branche extends DataClass implements Insertable<Branche> {
   final String name;
   final String? address;
   final String? city;
-  final String? phone;
+  final bool isActive;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
   const Branche({
     required this.id,
     required this.name,
     this.address,
     this.city,
-    this.phone,
+    required this.isActive,
+    this.createdAt,
+    this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -536,8 +651,12 @@ class Branche extends DataClass implements Insertable<Branche> {
     if (!nullToAbsent || city != null) {
       map['city'] = Variable<String>(city);
     }
-    if (!nullToAbsent || phone != null) {
-      map['phone'] = Variable<String>(phone);
+    map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
     }
     return map;
   }
@@ -551,8 +670,15 @@ class Branche extends DataClass implements Insertable<Branche> {
               ? const Value.absent()
               : Value(address),
       city: city == null && nullToAbsent ? const Value.absent() : Value(city),
-      phone:
-          phone == null && nullToAbsent ? const Value.absent() : Value(phone),
+      isActive: Value(isActive),
+      createdAt:
+          createdAt == null && nullToAbsent
+              ? const Value.absent()
+              : Value(createdAt),
+      updatedAt:
+          updatedAt == null && nullToAbsent
+              ? const Value.absent()
+              : Value(updatedAt),
     );
   }
 
@@ -566,7 +692,9 @@ class Branche extends DataClass implements Insertable<Branche> {
       name: serializer.fromJson<String>(json['name']),
       address: serializer.fromJson<String?>(json['address']),
       city: serializer.fromJson<String?>(json['city']),
-      phone: serializer.fromJson<String?>(json['phone']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
     );
   }
   @override
@@ -577,7 +705,9 @@ class Branche extends DataClass implements Insertable<Branche> {
       'name': serializer.toJson<String>(name),
       'address': serializer.toJson<String?>(address),
       'city': serializer.toJson<String?>(city),
-      'phone': serializer.toJson<String?>(phone),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
     };
   }
 
@@ -586,13 +716,17 @@ class Branche extends DataClass implements Insertable<Branche> {
     String? name,
     Value<String?> address = const Value.absent(),
     Value<String?> city = const Value.absent(),
-    Value<String?> phone = const Value.absent(),
+    bool? isActive,
+    Value<DateTime?> createdAt = const Value.absent(),
+    Value<DateTime?> updatedAt = const Value.absent(),
   }) => Branche(
     id: id ?? this.id,
     name: name ?? this.name,
     address: address.present ? address.value : this.address,
     city: city.present ? city.value : this.city,
-    phone: phone.present ? phone.value : this.phone,
+    isActive: isActive ?? this.isActive,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
   Branche copyWithCompanion(BranchesCompanion data) {
     return Branche(
@@ -600,7 +734,9 @@ class Branche extends DataClass implements Insertable<Branche> {
       name: data.name.present ? data.name.value : this.name,
       address: data.address.present ? data.address.value : this.address,
       city: data.city.present ? data.city.value : this.city,
-      phone: data.phone.present ? data.phone.value : this.phone,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -611,13 +747,16 @@ class Branche extends DataClass implements Insertable<Branche> {
           ..write('name: $name, ')
           ..write('address: $address, ')
           ..write('city: $city, ')
-          ..write('phone: $phone')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, address, city, phone);
+  int get hashCode =>
+      Object.hash(id, name, address, city, isActive, createdAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -626,7 +765,9 @@ class Branche extends DataClass implements Insertable<Branche> {
           other.name == this.name &&
           other.address == this.address &&
           other.city == this.city &&
-          other.phone == this.phone);
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
 }
 
 class BranchesCompanion extends UpdateCompanion<Branche> {
@@ -634,14 +775,18 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
   final Value<String> name;
   final Value<String?> address;
   final Value<String?> city;
-  final Value<String?> phone;
+  final Value<bool> isActive;
+  final Value<DateTime?> createdAt;
+  final Value<DateTime?> updatedAt;
   final Value<int> rowid;
   const BranchesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.address = const Value.absent(),
     this.city = const Value.absent(),
-    this.phone = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BranchesCompanion.insert({
@@ -649,7 +794,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
     required String name,
     this.address = const Value.absent(),
     this.city = const Value.absent(),
-    this.phone = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name);
@@ -658,7 +805,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
     Expression<String>? name,
     Expression<String>? address,
     Expression<String>? city,
-    Expression<String>? phone,
+    Expression<bool>? isActive,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -666,7 +815,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
       if (name != null) 'name': name,
       if (address != null) 'address': address,
       if (city != null) 'city': city,
-      if (phone != null) 'phone': phone,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -676,7 +827,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
     Value<String>? name,
     Value<String?>? address,
     Value<String?>? city,
-    Value<String?>? phone,
+    Value<bool>? isActive,
+    Value<DateTime?>? createdAt,
+    Value<DateTime?>? updatedAt,
     Value<int>? rowid,
   }) {
     return BranchesCompanion(
@@ -684,7 +837,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
       name: name ?? this.name,
       address: address ?? this.address,
       city: city ?? this.city,
-      phone: phone ?? this.phone,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -704,8 +859,14 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
     if (city.present) {
       map['city'] = Variable<String>(city.value);
     }
-    if (phone.present) {
-      map['phone'] = Variable<String>(phone.value);
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -720,7 +881,9 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
           ..write('name: $name, ')
           ..write('address: $address, ')
           ..write('city: $city, ')
-          ..write('phone: $phone, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -942,12 +1105,660 @@ class AppTokensCompanion extends UpdateCompanion<AppToken> {
   }
 }
 
+class $RolesTable extends Roles with TableInfo<$RolesTable, Role> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RolesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 100,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _permissionsMeta = const VerificationMeta(
+    'permissions',
+  );
+  @override
+  late final GeneratedColumn<String> permissions = GeneratedColumn<String>(
+    'permissions',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    description,
+    permissions,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'roles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Role> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('permissions')) {
+      context.handle(
+        _permissionsMeta,
+        permissions.isAcceptableOrUnknown(
+          data['permissions']!,
+          _permissionsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Role map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Role(
+      id:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}id'],
+          )!,
+      name:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}name'],
+          )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      permissions: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}permissions'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $RolesTable createAlias(String alias) {
+    return $RolesTable(attachedDatabase, alias);
+  }
+}
+
+class Role extends DataClass implements Insertable<Role> {
+  final String id;
+  final String name;
+  final String? description;
+  final String? permissions;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  const Role({
+    required this.id,
+    required this.name,
+    this.description,
+    this.permissions,
+    this.createdAt,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || permissions != null) {
+      map['permissions'] = Variable<String>(permissions);
+    }
+    if (!nullToAbsent || createdAt != null) {
+      map['created_at'] = Variable<DateTime>(createdAt);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<DateTime>(updatedAt);
+    }
+    return map;
+  }
+
+  RolesCompanion toCompanion(bool nullToAbsent) {
+    return RolesCompanion(
+      id: Value(id),
+      name: Value(name),
+      description:
+          description == null && nullToAbsent
+              ? const Value.absent()
+              : Value(description),
+      permissions:
+          permissions == null && nullToAbsent
+              ? const Value.absent()
+              : Value(permissions),
+      createdAt:
+          createdAt == null && nullToAbsent
+              ? const Value.absent()
+              : Value(createdAt),
+      updatedAt:
+          updatedAt == null && nullToAbsent
+              ? const Value.absent()
+              : Value(updatedAt),
+    );
+  }
+
+  factory Role.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Role(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      description: serializer.fromJson<String?>(json['description']),
+      permissions: serializer.fromJson<String?>(json['permissions']),
+      createdAt: serializer.fromJson<DateTime?>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'description': serializer.toJson<String?>(description),
+      'permissions': serializer.toJson<String?>(permissions),
+      'createdAt': serializer.toJson<DateTime?>(createdAt),
+      'updatedAt': serializer.toJson<DateTime?>(updatedAt),
+    };
+  }
+
+  Role copyWith({
+    String? id,
+    String? name,
+    Value<String?> description = const Value.absent(),
+    Value<String?> permissions = const Value.absent(),
+    Value<DateTime?> createdAt = const Value.absent(),
+    Value<DateTime?> updatedAt = const Value.absent(),
+  }) => Role(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description.present ? description.value : this.description,
+    permissions: permissions.present ? permissions.value : this.permissions,
+    createdAt: createdAt.present ? createdAt.value : this.createdAt,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  Role copyWithCompanion(RolesCompanion data) {
+    return Role(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      description:
+          data.description.present ? data.description.value : this.description,
+      permissions:
+          data.permissions.present ? data.permissions.value : this.permissions,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Role(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('permissions: $permissions, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, description, permissions, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Role &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.description == this.description &&
+          other.permissions == this.permissions &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RolesCompanion extends UpdateCompanion<Role> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String?> description;
+  final Value<String?> permissions;
+  final Value<DateTime?> createdAt;
+  final Value<DateTime?> updatedAt;
+  final Value<int> rowid;
+  const RolesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.description = const Value.absent(),
+    this.permissions = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RolesCompanion.insert({
+    required String id,
+    required String name,
+    this.description = const Value.absent(),
+    this.permissions = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name);
+  static Insertable<Role> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? description,
+    Expression<String>? permissions,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (description != null) 'description': description,
+      if (permissions != null) 'permissions': permissions,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RolesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String?>? description,
+    Value<String?>? permissions,
+    Value<DateTime?>? createdAt,
+    Value<DateTime?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return RolesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      permissions: permissions ?? this.permissions,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (permissions.present) {
+      map['permissions'] = Variable<String>(permissions.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RolesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('permissions: $permissions, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UserBranchesTable extends UserBranches
+    with TableInfo<$UserBranchesTable, UserBranche> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UserBranchesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [userId, branchId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'user_branches';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UserBranche> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, branchId};
+  @override
+  UserBranche map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserBranche(
+      userId:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}user_id'],
+          )!,
+      branchId:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}branch_id'],
+          )!,
+    );
+  }
+
+  @override
+  $UserBranchesTable createAlias(String alias) {
+    return $UserBranchesTable(attachedDatabase, alias);
+  }
+}
+
+class UserBranche extends DataClass implements Insertable<UserBranche> {
+  final String userId;
+  final String branchId;
+  const UserBranche({required this.userId, required this.branchId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['branch_id'] = Variable<String>(branchId);
+    return map;
+  }
+
+  UserBranchesCompanion toCompanion(bool nullToAbsent) {
+    return UserBranchesCompanion(
+      userId: Value(userId),
+      branchId: Value(branchId),
+    );
+  }
+
+  factory UserBranche.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserBranche(
+      userId: serializer.fromJson<String>(json['userId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'branchId': serializer.toJson<String>(branchId),
+    };
+  }
+
+  UserBranche copyWith({String? userId, String? branchId}) => UserBranche(
+    userId: userId ?? this.userId,
+    branchId: branchId ?? this.branchId,
+  );
+  UserBranche copyWithCompanion(UserBranchesCompanion data) {
+    return UserBranche(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserBranche(')
+          ..write('userId: $userId, ')
+          ..write('branchId: $branchId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, branchId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserBranche &&
+          other.userId == this.userId &&
+          other.branchId == this.branchId);
+}
+
+class UserBranchesCompanion extends UpdateCompanion<UserBranche> {
+  final Value<String> userId;
+  final Value<String> branchId;
+  final Value<int> rowid;
+  const UserBranchesCompanion({
+    this.userId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UserBranchesCompanion.insert({
+    required String userId,
+    required String branchId,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       branchId = Value(branchId);
+  static Insertable<UserBranche> custom({
+    Expression<String>? userId,
+    Expression<String>? branchId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (branchId != null) 'branch_id': branchId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UserBranchesCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? branchId,
+    Value<int>? rowid,
+  }) {
+    return UserBranchesCompanion(
+      userId: userId ?? this.userId,
+      branchId: branchId ?? this.branchId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserBranchesCompanion(')
+          ..write('userId: $userId, ')
+          ..write('branchId: $branchId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $UsersTable users = $UsersTable(this);
   late final $BranchesTable branches = $BranchesTable(this);
   late final $AppTokensTable appTokens = $AppTokensTable(this);
+  late final $RolesTable roles = $RolesTable(this);
+  late final $UserBranchesTable userBranches = $UserBranchesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -956,6 +1767,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     users,
     branches,
     appTokens,
+    roles,
+    userBranches,
   ];
 }
 
@@ -963,6 +1776,7 @@ typedef $$UsersTableCreateCompanionBuilder =
     UsersCompanion Function({
       required String id,
       required String email,
+      Value<String?> name,
       Value<String?> passwordHash,
       Value<String?> role,
       Value<bool> active,
@@ -972,6 +1786,7 @@ typedef $$UsersTableUpdateCompanionBuilder =
     UsersCompanion Function({
       Value<String> id,
       Value<String> email,
+      Value<String?> name,
       Value<String?> passwordHash,
       Value<String?> role,
       Value<bool> active,
@@ -993,6 +1808,11 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
 
   ColumnFilters<String> get email => $composableBuilder(
     column: $table.email,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1031,6 +1851,11 @@ class $$UsersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get passwordHash => $composableBuilder(
     column: $table.passwordHash,
     builder: (column) => ColumnOrderings(column),
@@ -1061,6 +1886,9 @@ class $$UsersTableAnnotationComposer
 
   GeneratedColumn<String> get email =>
       $composableBuilder(column: $table.email, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
 
   GeneratedColumn<String> get passwordHash => $composableBuilder(
     column: $table.passwordHash,
@@ -1104,6 +1932,7 @@ class $$UsersTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> email = const Value.absent(),
+                Value<String?> name = const Value.absent(),
                 Value<String?> passwordHash = const Value.absent(),
                 Value<String?> role = const Value.absent(),
                 Value<bool> active = const Value.absent(),
@@ -1111,6 +1940,7 @@ class $$UsersTableTableManager
               }) => UsersCompanion(
                 id: id,
                 email: email,
+                name: name,
                 passwordHash: passwordHash,
                 role: role,
                 active: active,
@@ -1120,6 +1950,7 @@ class $$UsersTableTableManager
               ({
                 required String id,
                 required String email,
+                Value<String?> name = const Value.absent(),
                 Value<String?> passwordHash = const Value.absent(),
                 Value<String?> role = const Value.absent(),
                 Value<bool> active = const Value.absent(),
@@ -1127,6 +1958,7 @@ class $$UsersTableTableManager
               }) => UsersCompanion.insert(
                 id: id,
                 email: email,
+                name: name,
                 passwordHash: passwordHash,
                 role: role,
                 active: active,
@@ -1167,7 +1999,9 @@ typedef $$BranchesTableCreateCompanionBuilder =
       required String name,
       Value<String?> address,
       Value<String?> city,
-      Value<String?> phone,
+      Value<bool> isActive,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> updatedAt,
       Value<int> rowid,
     });
 typedef $$BranchesTableUpdateCompanionBuilder =
@@ -1176,7 +2010,9 @@ typedef $$BranchesTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String?> address,
       Value<String?> city,
-      Value<String?> phone,
+      Value<bool> isActive,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> updatedAt,
       Value<int> rowid,
     });
 
@@ -1209,8 +2045,18 @@ class $$BranchesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get phone => $composableBuilder(
-    column: $table.phone,
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1244,8 +2090,18 @@ class $$BranchesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get phone => $composableBuilder(
-    column: $table.phone,
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -1271,8 +2127,14 @@ class $$BranchesTableAnnotationComposer
   GeneratedColumn<String> get city =>
       $composableBuilder(column: $table.city, builder: (column) => column);
 
-  GeneratedColumn<String> get phone =>
-      $composableBuilder(column: $table.phone, builder: (column) => column);
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
 
 class $$BranchesTableTableManager
@@ -1307,14 +2169,18 @@ class $$BranchesTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String?> address = const Value.absent(),
                 Value<String?> city = const Value.absent(),
-                Value<String?> phone = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BranchesCompanion(
                 id: id,
                 name: name,
                 address: address,
                 city: city,
-                phone: phone,
+                isActive: isActive,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1323,14 +2189,18 @@ class $$BranchesTableTableManager
                 required String name,
                 Value<String?> address = const Value.absent(),
                 Value<String?> city = const Value.absent(),
-                Value<String?> phone = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BranchesCompanion.insert(
                 id: id,
                 name: name,
                 address: address,
                 city: city,
-                phone: phone,
+                isActive: isActive,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           withReferenceMapper:
@@ -1502,6 +2372,380 @@ typedef $$AppTokensTableProcessedTableManager =
       AppToken,
       PrefetchHooks Function()
     >;
+typedef $$RolesTableCreateCompanionBuilder =
+    RolesCompanion Function({
+      required String id,
+      required String name,
+      Value<String?> description,
+      Value<String?> permissions,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$RolesTableUpdateCompanionBuilder =
+    RolesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String?> description,
+      Value<String?> permissions,
+      Value<DateTime?> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$RolesTableFilterComposer extends Composer<_$AppDatabase, $RolesTable> {
+  $$RolesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get permissions => $composableBuilder(
+    column: $table.permissions,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RolesTableOrderingComposer
+    extends Composer<_$AppDatabase, $RolesTable> {
+  $$RolesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get permissions => $composableBuilder(
+    column: $table.permissions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RolesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RolesTable> {
+  $$RolesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get permissions => $composableBuilder(
+    column: $table.permissions,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RolesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RolesTable,
+          Role,
+          $$RolesTableFilterComposer,
+          $$RolesTableOrderingComposer,
+          $$RolesTableAnnotationComposer,
+          $$RolesTableCreateCompanionBuilder,
+          $$RolesTableUpdateCompanionBuilder,
+          (Role, BaseReferences<_$AppDatabase, $RolesTable, Role>),
+          Role,
+          PrefetchHooks Function()
+        > {
+  $$RolesTableTableManager(_$AppDatabase db, $RolesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer:
+              () => $$RolesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer:
+              () => $$RolesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer:
+              () => $$RolesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> permissions = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RolesCompanion(
+                id: id,
+                name: name,
+                description: description,
+                permissions: permissions,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                Value<String?> description = const Value.absent(),
+                Value<String?> permissions = const Value.absent(),
+                Value<DateTime?> createdAt = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RolesCompanion.insert(
+                id: id,
+                name: name,
+                description: description,
+                permissions: permissions,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper:
+              (p0) =>
+                  p0
+                      .map(
+                        (e) => (
+                          e.readTable(table),
+                          BaseReferences(db, table, e),
+                        ),
+                      )
+                      .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RolesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RolesTable,
+      Role,
+      $$RolesTableFilterComposer,
+      $$RolesTableOrderingComposer,
+      $$RolesTableAnnotationComposer,
+      $$RolesTableCreateCompanionBuilder,
+      $$RolesTableUpdateCompanionBuilder,
+      (Role, BaseReferences<_$AppDatabase, $RolesTable, Role>),
+      Role,
+      PrefetchHooks Function()
+    >;
+typedef $$UserBranchesTableCreateCompanionBuilder =
+    UserBranchesCompanion Function({
+      required String userId,
+      required String branchId,
+      Value<int> rowid,
+    });
+typedef $$UserBranchesTableUpdateCompanionBuilder =
+    UserBranchesCompanion Function({
+      Value<String> userId,
+      Value<String> branchId,
+      Value<int> rowid,
+    });
+
+class $$UserBranchesTableFilterComposer
+    extends Composer<_$AppDatabase, $UserBranchesTable> {
+  $$UserBranchesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UserBranchesTableOrderingComposer
+    extends Composer<_$AppDatabase, $UserBranchesTable> {
+  $$UserBranchesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UserBranchesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UserBranchesTable> {
+  $$UserBranchesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+}
+
+class $$UserBranchesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UserBranchesTable,
+          UserBranche,
+          $$UserBranchesTableFilterComposer,
+          $$UserBranchesTableOrderingComposer,
+          $$UserBranchesTableAnnotationComposer,
+          $$UserBranchesTableCreateCompanionBuilder,
+          $$UserBranchesTableUpdateCompanionBuilder,
+          (
+            UserBranche,
+            BaseReferences<_$AppDatabase, $UserBranchesTable, UserBranche>,
+          ),
+          UserBranche,
+          PrefetchHooks Function()
+        > {
+  $$UserBranchesTableTableManager(_$AppDatabase db, $UserBranchesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer:
+              () => $$UserBranchesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer:
+              () => $$UserBranchesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer:
+              () =>
+                  $$UserBranchesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UserBranchesCompanion(
+                userId: userId,
+                branchId: branchId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String branchId,
+                Value<int> rowid = const Value.absent(),
+              }) => UserBranchesCompanion.insert(
+                userId: userId,
+                branchId: branchId,
+                rowid: rowid,
+              ),
+          withReferenceMapper:
+              (p0) =>
+                  p0
+                      .map(
+                        (e) => (
+                          e.readTable(table),
+                          BaseReferences(db, table, e),
+                        ),
+                      )
+                      .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UserBranchesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UserBranchesTable,
+      UserBranche,
+      $$UserBranchesTableFilterComposer,
+      $$UserBranchesTableOrderingComposer,
+      $$UserBranchesTableAnnotationComposer,
+      $$UserBranchesTableCreateCompanionBuilder,
+      $$UserBranchesTableUpdateCompanionBuilder,
+      (
+        UserBranche,
+        BaseReferences<_$AppDatabase, $UserBranchesTable, UserBranche>,
+      ),
+      UserBranche,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -1512,4 +2756,8 @@ class $AppDatabaseManager {
       $$BranchesTableTableManager(_db, _db.branches);
   $$AppTokensTableTableManager get appTokens =>
       $$AppTokensTableTableManager(_db, _db.appTokens);
+  $$RolesTableTableManager get roles =>
+      $$RolesTableTableManager(_db, _db.roles);
+  $$UserBranchesTableTableManager get userBranches =>
+      $$UserBranchesTableTableManager(_db, _db.userBranches);
 }

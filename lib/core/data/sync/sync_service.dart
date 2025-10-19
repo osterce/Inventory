@@ -52,13 +52,15 @@ class SyncService {
     final branchesTable = _tableName('SUPABASE_BRANCHES_TABLE', 'branches');
     try {
       final branches = await db.getAllBranches();
-      final List<Map<String, dynamic>> brows = branches.map((b) => {
-            'id': b.id,
-            'name': b.name,
-            'address': b.address,
-            'city': b.city,
-            'phone': b.phone,
-          }).toList();
+  final List<Map<String, dynamic>> brows = branches.map((b) => {
+    'id': b.id,
+    'name': b.name,
+    'address': b.address,
+    'city': b.city,
+    'is_active': b.isActive,
+    'created_at': b.createdAt?.toIso8601String(),
+    'updated_at': b.updatedAt?.toIso8601String(),
+      }).toList();
       if (brows.isNotEmpty) {
         await client.from(branchesTable).upsert(brows).select();
       } else {
@@ -93,9 +95,9 @@ class SyncService {
               final user = UsersCompanion(
                 id: d.Value(id),
                 email: d.Value(email),
-                passwordHash: d.Value(passwordHash),
-                role: d.Value(role),
-                active: d.Value(active),
+                passwordHash: passwordHash != null ? d.Value(passwordHash) : d.Value.absent(),
+                role: role != null ? d.Value(role) : d.Value.absent(),
+                active: (item.containsKey('active') && item['active'] != null) ? d.Value(active) : d.Value.absent(),
               );
               await db.insertOrUpdateUser(user);
             }
@@ -124,14 +126,14 @@ class SyncService {
             final name = item['name'] as String?;
             final address = item['address'] as String?;
             final city = item['city'] as String?;
-            final phone = item['phone'] as String?;
             if (id != null && name != null) {
               final branch = BranchesCompanion(
                 id: d.Value(id),
                 name: d.Value(name),
-                address: d.Value(address),
-                city: d.Value(city),
-                phone: d.Value(phone),
+                address: address != null ? d.Value(address) : d.Value.absent(),
+                city: city != null ? d.Value(city) : d.Value.absent(),
+                createdAt: item.containsKey('created_at') && item['created_at'] != null ? d.Value(DateTime.tryParse(item['created_at'] as String)) : d.Value.absent(),
+                updatedAt: item.containsKey('updated_at') && item['updated_at'] != null ? d.Value(DateTime.tryParse(item['updated_at'] as String)) : d.Value.absent(),
               );
               await db.insertBranch(branch);
             }

@@ -37,6 +37,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 		emit(LoginLoading());
 		try {
 			final result = await loginUser(event.email, event.password);
+			if (emit.isDone) return;
 			if (result.success) {
 				emit(LoginSuccess(mode: result.mode));
 			} else {

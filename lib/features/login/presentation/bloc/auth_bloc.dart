@@ -13,6 +13,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> _onLogoutRequested(LogoutRequested event, Emitter<AuthState> emit) async {
     emit(AuthLoading());
     await logoutUser();
+    if (emit.isDone) return;
     emit(AuthUnauthenticated());
   }
 }

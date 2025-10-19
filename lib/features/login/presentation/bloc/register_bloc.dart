@@ -33,6 +33,7 @@ class RegisterBloc extends Bloc<RegisterEvent, RegisterState> {
     if (kDebugMode) developer.log('RegisterSubmitted received: ${event.email}', name: 'RegisterBloc');
     try {
       final result = await registerUser(event.email, event.password);
+      if (emit.isDone) return;
       if (kDebugMode) developer.log('Register usecase result: success=${result.success}', name: 'RegisterBloc');
       if (result.success) {
         emit(RegisterSuccess());

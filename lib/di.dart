@@ -21,6 +21,36 @@ import 'features/login/presentation/bloc/register_bloc.dart';
 import 'features/login/domain/use_cases/logout_user.dart';
 import 'features/login/presentation/bloc/auth_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+// user management feature imports
+import 'features/user_management/data/datasources/user_local_data_source.dart';
+import 'features/user_management/data/datasources/user_remote_data_source.dart';
+import 'features/user_management/data/repository/user_repository_impl.dart';
+import 'features/user_management/domain/repositories/user_repository.dart';
+import 'features/user_management/domain/use_cases/create_user.dart';
+import 'features/user_management/domain/use_cases/get_users.dart';
+import 'features/user_management/domain/use_cases/update_user.dart';
+import 'features/user_management/domain/use_cases/delete_user.dart';
+import 'features/user_management/presentation/bloc/user_bloc.dart';
+// role management
+import 'features/role_management/data/datasources/role_local_data_source.dart';
+import 'features/role_management/data/datasources/role_remote_data_source.dart';
+import 'features/role_management/data/repository/role_repository_impl.dart';
+import 'features/role_management/domain/repositories/role_repository.dart';
+import 'features/role_management/domain/use_cases/create_role.dart';
+import 'features/role_management/domain/use_cases/get_roles.dart';
+import 'features/role_management/domain/use_cases/update_role.dart';
+import 'features/role_management/domain/use_cases/delete_role.dart';
+import 'features/role_management/presentation/bloc/role_bloc.dart';
+// Branch management
+import 'features/branch_management/data/datasources/branch_local_data_source.dart';
+import 'features/branch_management/data/datasources/branch_remote_data_source.dart';
+import 'features/branch_management/data/repository/branch_repository_impl.dart';
+import 'features/branch_management/domain/repositories/branch_repository.dart';
+import 'features/branch_management/domain/use_cases/create_branch.dart';
+import 'features/branch_management/domain/use_cases/get_branches.dart';
+import 'features/branch_management/domain/use_cases/update_branch.dart';
+import 'features/branch_management/domain/use_cases/delete_branch.dart';
+import 'features/branch_management/presentation/bloc/branch_bloc.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -118,5 +148,78 @@ Future<void> initDI() async {
   // Bloc factory
   sl.registerFactory(() => LoginBloc(sl.get<LoginUser>()));
   sl.registerFactory(() => AuthBloc(sl.get<LogoutUser>()));
+  // User management feature
+  sl.registerLazySingleton<UserLocalDataSource>(() => UserLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<UserRemoteDataSource>(() => UserRemoteDataSourceImpl(Supabase.instance.client));
+
+  sl.registerLazySingleton<UserRepository>(
+    () => UserRepositoryImpl(
+      local: sl.get<UserLocalDataSource>(),
+      remote: sl.get<UserRemoteDataSource>(),
+      syncService: sl.get<SyncService>(),
+      connectivity: sl.get<Connectivity>(),
+    ),
+  );
+
+  // Use cases
+  sl.registerLazySingleton<CreateUser>(() => CreateUser(sl.get<UserRepository>()));
+  sl.registerLazySingleton<GetUsers>(() => GetUsers(sl.get<UserRepository>()));
+  sl.registerLazySingleton<UpdateUser>(() => UpdateUser(sl.get<UserRepository>()));
+  sl.registerLazySingleton<DeleteUser>(() => DeleteUser(sl.get<UserRepository>()));
+
+  // Bloc
+  // Use a lazy singleton so the same UserBloc instance is shared across user routes
+  sl.registerLazySingleton<UserBloc>(() => UserBloc(
+        createUser: sl.get<CreateUser>(),
+        getUsers: sl.get<GetUsers>(),
+        updateUser: sl.get<UpdateUser>(),
+        deleteUser: sl.get<DeleteUser>(),
+      ));
+
+  // Role management feature
+  sl.registerLazySingleton<RoleLocalDataSource>(() => RoleLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<RoleRemoteDataSource>(() => RoleRemoteDataSourceImpl(Supabase.instance.client));
+
+  sl.registerLazySingleton<RoleRepository>(() => RoleRepositoryImpl(
+    local: sl.get<RoleLocalDataSource>(),
+    remote: sl.get<RoleRemoteDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+
+  sl.registerLazySingleton<CreateRole>(() => CreateRole(sl.get<RoleRepository>()));
+  sl.registerLazySingleton<GetRoles>(() => GetRoles(sl.get<RoleRepository>()));
+  sl.registerLazySingleton<UpdateRole>(() => UpdateRole(sl.get<RoleRepository>()));
+  sl.registerLazySingleton<DeleteRole>(() => DeleteRole(sl.get<RoleRepository>()));
+
+  sl.registerLazySingleton<RoleBloc>(() => RoleBloc(
+    createRole: sl.get<CreateRole>(),
+    getRoles: sl.get<GetRoles>(),
+    updateRole: sl.get<UpdateRole>(),
+    deleteRole: sl.get<DeleteRole>(),
+  ));
+
+  // Branch management
+  sl.registerLazySingleton<BranchLocalDataSource>(() => BranchLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<BranchRemoteDataSource>(() => BranchRemoteDataSourceImpl(Supabase.instance.client));
+
+  sl.registerLazySingleton<BranchRepository>(() => BranchRepositoryImpl(
+    local: sl.get<BranchLocalDataSource>(),
+    remote: sl.get<BranchRemoteDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+
+  sl.registerLazySingleton<CreateBranch>(() => CreateBranch(sl.get<BranchRepository>()));
+  sl.registerLazySingleton<GetBranches>(() => GetBranches(sl.get<BranchRepository>()));
+  sl.registerLazySingleton<UpdateBranch>(() => UpdateBranch(sl.get<BranchRepository>()));
+  sl.registerLazySingleton<DeleteBranch>(() => DeleteBranch(sl.get<BranchRepository>()));
+
+  sl.registerLazySingleton<BranchBloc>(() => BranchBloc(
+    createBranch: sl.get<CreateBranch>(),
+    getBranches: sl.get<GetBranches>(),
+    updateBranch: sl.get<UpdateBranch>(),
+    deleteBranch: sl.get<DeleteBranch>(),
+  ));
 }
 

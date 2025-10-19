@@ -4,6 +4,19 @@ import '../../features/login/presentation/screens/login_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/login/presentation/screens/register_screen.dart';
 import '../../features/login/presentation/bloc/auth_bloc.dart';
+import '../../di.dart';
+import '../../features/user_management/presentation/bloc/user_bloc.dart';
+import '../../features/user_management/presentation/screens/user_list_screen.dart';
+import '../../features/user_management/presentation/screens/user_form_screen.dart';
+import '../../features/user_management/presentation/screens/user_detail_screen.dart';
+import '../../features/role_management/presentation/screens/role_list_screen.dart';
+import '../../features/role_management/presentation/screens/role_form_screen.dart';
+import '../../features/role_management/presentation/screens/role_detail_screen.dart';
+import '../../features/role_management/presentation/bloc/role_bloc.dart';
+import '../../features/branch_management/presentation/bloc/branch_bloc.dart';
+import '../../features/branch_management/presentation/screens/branch_list_screen.dart';
+import '../../features/branch_management/presentation/screens/branch_form_screen.dart';
+import '../../features/branch_management/presentation/screens/branch_detail_screen.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -33,6 +46,46 @@ class AppNavigator extends StatelessWidget {
           '/login': (context) => const LoginScreen(),
           '/register': (context) => const RegisterScreen(),
           '/home': (context) => const HomeScreen(),
+          '/users': (context) => BlocProvider<UserBloc>.value(
+                value: sl.get<UserBloc>(),
+                child: const UserListScreen(),
+              ),
+          '/users/new': (context) => BlocProvider<UserBloc>.value(
+                value: sl.get<UserBloc>(),
+                child: UserFormScreen(user: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/users/detail': (context) => BlocProvider<UserBloc>.value(
+                value: sl.get<UserBloc>(),
+                child: UserDetailScreen(user: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/roles': (context) => BlocProvider<RoleBloc>.value(
+                value: sl.get<RoleBloc>(),
+                child: const RoleListScreen(),
+              ),
+          '/roles/new': (context) => BlocProvider<RoleBloc>.value(
+                value: sl.get<RoleBloc>(),
+                child: RoleFormScreen(role: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/roles/edit': (context) => BlocProvider<RoleBloc>.value(
+                value: sl.get<RoleBloc>(),
+                child: RoleFormScreen(role: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/roles/detail': (context) => BlocProvider<RoleBloc>.value(
+                value: sl.get<RoleBloc>(),
+                child: RoleDetailScreen(role: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/branches': (context) => BlocProvider<BranchBloc>.value(
+                value: sl.get<BranchBloc>(),
+                child: const BranchListScreen(),
+              ),
+          '/branches/new': (context) => BlocProvider<BranchBloc>.value(
+                value: sl.get<BranchBloc>(),
+                child: BranchFormScreen(branch: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/branches/detail': (context) => BlocProvider<BranchBloc>.value(
+                value: sl.get<BranchBloc>(),
+                child: BranchDetailScreen(branch: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
         },
       ),
     );

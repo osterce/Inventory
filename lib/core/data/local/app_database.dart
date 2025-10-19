@@ -3,14 +3,35 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Users, Branches, AppTokens])
+@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
+  @override
+  int get schemaVersion => 5;
 
   @override
-  int get schemaVersion => 2;
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          // If upgrading from an older schema that lacks the new branch columns,
+          // add them. Use try/catch because ALTER TABLE will fail if column exists.
+          if (from < 5) {
+            try {
+              await customStatement('ALTER TABLE branches ADD COLUMN is_active INTEGER DEFAULT 1');
+            } catch (_) {}
+            try {
+              await customStatement('ALTER TABLE branches ADD COLUMN created_at TEXT');
+            } catch (_) {}
+            try {
+              await customStatement('ALTER TABLE branches ADD COLUMN updated_at TEXT');
+            } catch (_) {}
+          }
+        },
+      );
 
-  // Users DAO
+  // Users DAO (generated data class is User)
   Future<List<User>> getAllUsers() => select(users).get();
   Stream<List<User>> watchAllUsers() => select(users).watch();
   Future<void> insertUser(Insertable<User> user) => into(users).insert(user);
@@ -22,10 +43,32 @@ class AppDatabase extends _$AppDatabase {
     return await (select(users)..where((u) => u.email.equals(email))).getSingleOrNull();
   }
 
-  // Branches DAO (note: generated type is 'Branche')
+  // Branches DAO (generated type is 'Branche')
   Future<List<Branche>> getAllBranches() => select(branches).get();
   Stream<List<Branche>> watchAllBranches() => select(branches).watch();
   Future<void> insertBranch(Insertable<Branche> branch) => into(branches).insert(branch);
+  Future<void> insertOrUpdateBranch(Insertable<Branche> branch) async {
+    await into(branches).insertOnConflictUpdate(branch);
+  }
+
+  Future<void> deleteBranch(String id) async {
+    await (delete(branches)..where((t) => t.id.equals(id))).go();
+  }
+
+  // Roles DAO (generated type Role)
+  Future<List<Role>> getAllRoles() => select(roles).get();
+  Stream<List<Role>> watchAllRoles() => select(roles).watch();
+  Future<void> insertRole(Insertable<Role> role) => into(roles).insert(role);
+  Future<void> insertOrUpdateRole(Insertable<Role> role) async {
+    await into(roles).insertOnConflictUpdate(role);
+  }
+
+  // UserBranches DAO (generated data class is UserBranche)
+  Future<List<UserBranche>> getAllUserBranches() => select(userBranches).get();
+  Future<void> insertUserBranch(Insertable<UserBranche> ub) => into(userBranches).insert(ub);
+  Future<void> deleteUserBranch(String userId, String branchId) async {
+    await (delete(userBranches)..where((t) => t.userId.equals(userId) & t.branchId.equals(branchId))).go();
+  }
 
   // Tokens helpers
   Future<void> insertOrUpdateToken(String key, String? value) async {

@@ -19,6 +19,7 @@ abstract class LoginRepository {
   Future<LoginResult> login(String email, String password);
   Future<LoginResult> register(String email, String password);
   Future<void> logout();
+  Future<String?> getCurrentUserEmail();
 }
 
 class LoginRepositoryImpl implements LoginRepository {
@@ -32,6 +33,9 @@ class LoginRepositoryImpl implements LoginRepository {
   @override
   Future<LoginResult> login(String email, String password) async {
   // silent login attempt
+
+    // Normalize email for consistent lookup and remote calls
+    final normEmail = email.trim().toLowerCase();
 
     // If device reports no connectivity, try local auth first
     try {
@@ -57,17 +61,17 @@ class LoginRepositoryImpl implements LoginRepository {
               // continue with remote sign-in
             } else {
               // No DNS -> proceed to local auth
-              final ok = await _attemptLocalAuth(email, password);
+              final ok = await _attemptLocalAuth(normEmail, password);
               return LoginResult(success: ok, mode: ok ? AuthMode.offline : null, message: ok ? null : 'No network and local auth failed');
             }
           } else {
             // On web we cannot perform InternetAddress.lookup reliably; proceed to local auth
-            final ok = await _attemptLocalAuth(email, password);
+            final ok = await _attemptLocalAuth(normEmail, password);
             return LoginResult(success: ok, mode: ok ? AuthMode.offline : null, message: ok ? null : 'No network and local auth failed');
           }
         } catch (e) {
           // DNS check failed/timeout
-          final ok = await _attemptLocalAuth(email, password);
+            final ok = await _attemptLocalAuth(normEmail, password);
           return LoginResult(success: ok, mode: ok ? AuthMode.offline : null, message: ok ? null : 'No network and local auth failed');
         }
       }
@@ -75,12 +79,12 @@ class LoginRepositoryImpl implements LoginRepository {
       // connectivity check failed; proceed to remote and fallback to local if necessary
     }
 
-    try {
-    final session = await remote.signIn(email, password);
+  try {
+  final session = await remote.signIn(normEmail, password);
   // remote signIn returned session
   // received session from remote (silent)
   if (session == null) return LoginResult(success: false, message: 'No session returned from remote');
-      final userId = session['user']?['id'] as String?;
+  final userId = session['user']?['id'] as String?;
       final accessToken = session['access_token'] as String?;
       if (userId != null && accessToken != null) {
         try {
@@ -104,7 +108,7 @@ class LoginRepositoryImpl implements LoginRepository {
       // Remote sign-in failed (possibly network). Attempt local auth as fallback.
       try {
         // attempting local auth fallback
-        final localOk = await _attemptLocalAuth(email, password);
+    final localOk = await _attemptLocalAuth(normEmail, password);
         if (localOk) return LoginResult(success: true, mode: AuthMode.offline);
       } catch (e2) {
         // local auth fallback error
@@ -116,10 +120,11 @@ class LoginRepositoryImpl implements LoginRepository {
 
   @override
   Future<LoginResult> register(String email, String password) async {
+    final normEmail = email.trim().toLowerCase();
     try {
-      if (kDebugMode) developer.log('Calling remote.signUp for $email', name: 'LoginRepository');
+      if (kDebugMode) developer.log('Calling remote.signUp for $normEmail', name: 'LoginRepository');
       // delegate to remote data source for sign up
-      final res = await remote.signUp(email, password);
+      final res = await remote.signUp(normEmail, password);
       if (res?.user != null) {
         final userId = res!.user!.id;
         final accessToken = res.session?.accessToken;
@@ -128,11 +133,17 @@ class LoginRepositoryImpl implements LoginRepository {
           final pwHash = sha256.convert(utf8.encode(password)).toString();
           final userComp = UsersCompanion(
             id: d.Value(userId),
-            email: d.Value(email),
+            email: d.Value(normEmail),
             passwordHash: d.Value(pwHash),
           );
           // insert into local DB
           await db.insertOrUpdateUser(userComp);
+          // Verify insertion
+          final maybe = await db.getUserByEmail(normEmail);
+          if (maybe == null) {
+            if (kDebugMode) developer.log('Local persist verification failed for $normEmail', name: 'LoginRepository');
+            return LoginResult(success: true, mode: AuthMode.online, message: 'Registered remotely but failed to persist locally');
+          }
           if (accessToken != null) await local.cacheToken(userId, accessToken);
         } catch (e) {
           if (kDebugMode) developer.log('Local persist error: $e', name: 'LoginRepository');
@@ -181,6 +192,18 @@ class LoginRepositoryImpl implements LoginRepository {
       await local.clearToken();
     } catch (e) {
       // error clearing token (silenced)
+    }
+  }
+
+  @override
+  Future<String?> getCurrentUserEmail() async {
+    try {
+      final users = await db.getAllUsers();
+      if (users.isEmpty) return null;
+  final email = users.first.email;
+  return email.trim().toLowerCase();
+    } catch (e) {
+      return null;
     }
   }
 }
