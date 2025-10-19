@@ -278,26 +278,29 @@ class SyncService {
       if (data is List) {
         if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users fetched count=${data.length}', name: 'SyncService');
         for (final item in data) {
-          try {
-            final id = item['id'] as String?;
-            final email = item['email'] as String?;
-            final passwordHash = item['password_hash'] as String?;
-            final role = item['role'] as String?;
-            final active = item['active'] as bool? ?? true;
-            if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: processing user id=$id email=$email', name: 'SyncService');
-            if (id != null && email != null) {
-              final user = UsersCompanion(
-                id: d.Value(id),
-                email: d.Value(email),
-                passwordHash: passwordHash != null ? d.Value(passwordHash) : d.Value.absent(),
-                role: role != null ? d.Value(role) : d.Value.absent(),
-                active: (item.containsKey('active') && item['active'] != null) ? d.Value(active) : d.Value.absent(),
-              );
-              await db.insertOrUpdateUser(user);
+            try {
+              final id = item['id'] as String?;
+              final email = item['email'] as String?;
+              final passwordHash = item['password_hash'] as String?;
+              final role = item['role'] as String?;
+              final nameVal = item['name'] as String?;
+              final active = item['active'] as bool? ?? true;
+              AppLogger.d('SyncService.syncRemoteToLocal: raw user item=$item', name: 'SyncService');
+              AppLogger.d('SyncService.syncRemoteToLocal: mapped values id=$id email=$email name=$nameVal role=$role active=$active', name: 'SyncService');
+              if (id != null && email != null) {
+                final user = UsersCompanion(
+                  id: d.Value(id),
+                  email: d.Value(email),
+                  passwordHash: passwordHash != null ? d.Value(passwordHash) : d.Value.absent(),
+                  name: nameVal != null ? d.Value(nameVal) : d.Value.absent(),
+                  role: role != null ? d.Value(role) : d.Value.absent(),
+                  active: (item.containsKey('active') && item['active'] != null) ? d.Value(active) : d.Value.absent(),
+                );
+                await db.insertOrUpdateUser(user);
+              }
+            } catch (e) {
+              AppLogger.d('SyncService.syncRemoteToLocal: skipping malformed user item: $e', name: 'SyncService');
             }
-          } catch (e) {
-            if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: skipping malformed user item: $e', name: 'SyncService');
-          }
         }
       } else {
         if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users fetch returned non-list or empty', name: 'SyncService');
