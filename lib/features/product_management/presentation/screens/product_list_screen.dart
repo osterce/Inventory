@@ -10,17 +10,25 @@ class ProductListScreen extends StatefulWidget {
 }
 
 class _ProductListScreenState extends State<ProductListScreen> {
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Use the ProductBloc from DI via the route that wraps this screen
       if (!mounted) return;
       try {
         final bloc = context.read<ProductBloc>();
         bloc.add(LoadProducts());
       } catch (_) {}
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -39,32 +47,92 @@ class _ProductListScreenState extends State<ProductListScreen> {
           if (state is ProductLoaded) {
             final items = state.products;
             if (items.isEmpty) return const Center(child: Text('No hay productos'));
-            return ListView.separated(
-              itemCount: items.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, i) {
-                final p = items[i];
-                final id = (p is Map) ? (p['id'] ?? '') : (p?.id ?? '');
-                final name = (p is Map) ? (p['name'] ?? '') : (p?.name ?? '');
-                return ListTile(
-                  title: Text(name.toString()),
-                  subtitle: Text(id.toString()),
-                      onTap: () async {
-                        final bloc = context.read<ProductBloc>();
-                        final res = await Navigator.of(context).pushNamed('/products/edit', arguments: items[i]);
-                        if (!mounted) return;
-                        if (res == true) {
-                          bloc.add(LoadProducts());
-                        }
-                      },
-                );
-              },
+
+            final filtered = items.where((p) {
+              final name = (p is Map) ? (p['name'] ?? '') : (p?.name ?? '');
+              if (_searchQuery.isEmpty) return true;
+              return name.toString().toLowerCase().contains(_searchQuery.toLowerCase());
+            }).toList();
+
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Card(
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar producto'),
+                              onChanged: (v) => setState(() => _searchQuery = v),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          TextButton(
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                            child: const Text('Limpiar'),
+                          )
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) {
+                      final p = filtered[i];
+                      final id = (p is Map) ? (p['id'] ?? '') : (p?.id ?? '');
+                      final name = (p is Map) ? (p['name'] ?? '') : (p?.name ?? '');
+                      final sku = (p is Map) ? (p['sku'] ?? '') : (p?.sku ?? '');
+                      final price = (p is Map) ? (p['price'] ?? '') : (p?.price ?? '');
+                      final active = (p is Map) ? (p['isActive'] ?? true) : (p?.isActive ?? true);
+                      final avatarLabel = (name.toString().isNotEmpty) ? name.toString()[0].toUpperCase() : '?';
+
+                      return Card(
+                        elevation: 1,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        child: ListTile(
+                          leading: CircleAvatar(child: Text(avatarLabel)),
+                          title: Text(name.toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Row(
+                            children: [
+                              if (sku.toString().isNotEmpty) Padding(padding: const EdgeInsets.only(right: 8.0), child: Chip(label: Text(sku.toString()))),
+                              Text('Precio: ${price.toString()}', style: const TextStyle(fontSize: 13)),
+                            ],
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(active == true ? Icons.check_circle : Icons.remove_circle, color: active == true ? Colors.green : Colors.grey),
+                            onPressed: null,
+                          ),
+                          onTap: () async {
+                            final bloc = context.read<ProductBloc>();
+                            final res = await Navigator.of(context).pushNamed('/products/edit', arguments: p);
+                            if (!mounted) return;
+                            if (res == true) bloc.add(LoadProducts());
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             );
           }
           return const Center(child: Text('Sin datos'));
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final bloc = context.read<ProductBloc>();
           final res = await Navigator.of(context).pushNamed('/products/new');
@@ -73,7 +141,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
             bloc.add(LoadProducts());
           }
         },
-        child: const Icon(Icons.add),
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo producto'),
       ),
     );
   }

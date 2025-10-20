@@ -94,6 +94,14 @@ class _AppDrawer extends StatelessWidget {
                     // The following entries are admin-only
                     if (isAdmin) ...[
                       ListTile(
+                        leading: const Icon(Icons.shopping_bag),
+                        title: const Text('Administrar productos'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pushNamed('/products');
+                        },
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.inventory_2),
                         title: const Text('Administrar inventarios'),
                         onTap: () {
@@ -102,11 +110,19 @@ class _AppDrawer extends StatelessWidget {
                         },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.shopping_bag),
-                        title: const Text('Administrar productos'),
+                        leading: const Icon(Icons.location_city),
+                        title: const Text('Administrar sucursales'),
                         onTap: () {
                           Navigator.of(context).pop();
-                          Navigator.of(context).pushNamed('/products');
+                          Navigator.of(context).pushNamed('/branches');
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.warehouse),
+                        title: const Text('Administrar almacenes'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pushNamed('/warehouses');
                         },
                       ),
                       ListTile(
@@ -131,22 +147,6 @@ class _AppDrawer extends StatelessWidget {
                         onTap: () {
                           Navigator.of(context).pop();
                           Navigator.of(context).pushNamed('/roles');
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.location_city),
-                        title: const Text('Administrar sucursales'),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).pushNamed('/branches');
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.warehouse),
-                        title: const Text('Administrar almacenes'),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).pushNamed('/warehouses');
                         },
                       ),
                     ],

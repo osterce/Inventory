@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:inventory/di.dart';
 import '../../domain/use_cases/create_product.dart';
 import '../../domain/use_cases/update_product.dart';
+import '../../presentation/bloc/product_bloc.dart';
 import '../../../../core/data/local/app_database.dart' show Product;
 
 class ProductFormScreen extends StatefulWidget {
@@ -73,6 +74,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       res.fold((f) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: \\${(f as dynamic).message ?? f.toString()}')));
       }, (_) {
+        try { sl.get<ProductBloc>().add(LoadProducts()); } catch (_) {}
         Navigator.of(context).pop(true);
       });
     } else {
@@ -103,6 +105,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       res.fold((f) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: \\${(f as dynamic).message ?? f.toString()}')));
       }, (_) {
+        try { sl.get<ProductBloc>().add(LoadProducts()); } catch (_) {}
         Navigator.of(context).pop(true);
       });
     }
