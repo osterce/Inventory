@@ -3,6 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:inventory/di.dart';
 import 'package:inventory/features/branch_management/domain/use_cases/get_branches.dart';
 import 'package:inventory/features/branch_management/domain/entities/branch.dart' as branch_entity;
+import 'package:inventory/features/warehouse_management/domain/use_cases/create_warehouse.dart';
+import 'package:inventory/features/warehouse_management/domain/use_cases/update_warehouse.dart';
+import '../../data/datasources/warehouse_branch_dao.dart';
 import '../bloc/warehouse_bloc.dart';
 import '../bloc/warehouse_event.dart';
 import '../bloc/warehouse_state.dart';
@@ -71,6 +74,8 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
   late TextEditingController _nameC;
   late TextEditingController _descC;
   String? _selectedBranchId;
+  // Support multiple branch selection for the many-to-many mapping
+  List<String> _selectedBranchIds = [];
   List<branch_entity.Branch> _branches = [];
   bool _loadingBranches = false;
 
@@ -80,7 +85,27 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
     _nameC = TextEditingController(text: widget.warehouse?.name ?? '');
     _descC = TextEditingController(text: widget.warehouse?.description ?? '');
     _selectedBranchId = widget.warehouse?.branchId;
+    if (widget.warehouse != null && widget.warehouse!.branchId.isNotEmpty) {
+      _selectedBranchIds = [widget.warehouse!.branchId];
+    }
     _loadBranches();
+    // If editing an existing warehouse, load existing mappings so the
+    // multi-select reflects all assigned branches.
+    if (widget.warehouse != null) {
+      _loadExistingMappings(widget.warehouse!.id);
+    }
+  }
+
+  Future<void> _loadExistingMappings(String warehouseId) async {
+    try {
+      final rows = await sl.get<WarehouseBranchDao>().getBranchesForWarehouse(warehouseId);
+      if (rows.isNotEmpty) {
+        setState(() {
+          _selectedBranchIds = rows.map((r) => r['branch_id']?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+          if (_selectedBranchIds.isNotEmpty) _selectedBranchId = _selectedBranchIds.first;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadBranches() async {
@@ -117,26 +142,67 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
             const SizedBox(height: 8),
             _loadingBranches
                 ? const CircularProgressIndicator()
-                : DropdownButtonFormField<String>(
-                    value: _selectedBranchId,
-                    decoration: const InputDecoration(labelText: 'Sucursal'),
-                    items: _branches
-                        .map((b) => DropdownMenuItem<String>(value: b.id, child: Text(b.name)))
-                        .toList(),
-                    onChanged: (v) => setState(() => _selectedBranchId = v),
-                    validator: (v) => v == null || v.isEmpty ? 'Seleccione una sucursal' : null,
-                  ),
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Sucursales'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: _branches.map((b) {
+                        final selected = _selectedBranchIds.contains(b.id);
+                        return ChoiceChip(
+                          label: Text(b.name),
+                          selected: selected,
+                          onSelected: (sel) {
+                            setState(() {
+                              if (sel) {
+                                _selectedBranchIds.add(b.id);
+                              } else {
+                                _selectedBranchIds.remove(b.id);
+                              }
+                              // Keep the legacy single selectedBranchId for compatibility
+                              _selectedBranchId = _selectedBranchIds.isNotEmpty ? _selectedBranchIds.first : null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_selectedBranchIds.isEmpty) const Text('Seleccione al menos una sucursal', style: TextStyle(color: Colors.red))
+                  ]),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 if (!_formKey.currentState!.validate()) return;
+                if (_selectedBranchIds.isEmpty) return; // require at least one
                 final id = widget.warehouse?.id ?? DateTime.now().millisecondsSinceEpoch.toString();
-                final wh = Warehouse(id: id, name: _nameC.text, description: _descC.text, branchId: _selectedBranchId ?? '');
+                final wh = Warehouse(id: id, name: _nameC.text, description: _descC.text, branchId: _selectedBranchId ?? (_selectedBranchIds.isNotEmpty ? _selectedBranchIds.first : ''));
+                // Debug: show which branch ids are being saved
+                // ignore: avoid_print
+                print('Saving selected branchIds: $_selectedBranchIds for warehouse id=$id');
+                // Persist mappings locally first so repository.createWarehouse
+                // can pick them up and send them to the remote API.
+                try {
+                  await sl.get<WarehouseBranchDao>().replaceMappingsForWarehouse(id, _selectedBranchIds);
+                } catch (_) {}
                 if (widget.warehouse == null) {
-                  context.read<WarehouseBloc>().add(CreateWarehouseEvent(wh));
+                  // Call the use case directly so we can await result. The
+                  // Bloc will still observe DB changes.
+                  try {
+                    final res = await sl.get<CreateWarehouse>().call(wh);
+                    res.fold((l) {}, (created) {});
+                  } catch (_) {}
                 } else {
-                  context.read<WarehouseBloc>().add(UpdateWarehouseEvent(wh));
+                  try {
+                    final res = await sl.get<UpdateWarehouse>().call(wh);
+                    res.fold((l) {}, (u) {});
+                  } catch (_) {}
                 }
+                // Ask the WarehouseBloc to reload so the previous list updates
+                // immediately when we return.
+                try {
+                  context.read<WarehouseBloc>().add(LoadWarehouses());
+                } catch (_) {}
                 Navigator.pop(context);
               },
               child: const Text('Guardar'),

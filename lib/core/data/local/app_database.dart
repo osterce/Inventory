@@ -3,11 +3,11 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses, Products, Inventory, Employees, EmployeeWarehouses])
+@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses, Products, Inventory, Employees, EmployeeWarehouses, WarehouseBranches])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -98,6 +98,25 @@ class AppDatabase extends _$AppDatabase {
               );''');
             } catch (_) {}
           }
+          // If upgrading to schema 10, create the new warehouse_branches join
+          // table to support many-to-many mappings between warehouses and
+          // branches.
+          if (from < 10) {
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS warehouse_branches (
+                warehouse_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                PRIMARY KEY (warehouse_id, branch_id)
+              );''');
+            } catch (_) {}
+            // Migrate existing branch_id values from warehouses into the
+            // new warehouse_branches table so relationships are preserved.
+            try {
+              await customStatement('''INSERT OR IGNORE INTO warehouse_branches (warehouse_id, branch_id)
+                SELECT id, branch_id FROM warehouses WHERE branch_id IS NOT NULL AND branch_id <> '';
+              ''');
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -157,6 +176,21 @@ class AppDatabase extends _$AppDatabase {
                 warehouse_id TEXT NOT NULL,
                 PRIMARY KEY (employee_id, warehouse_id)
               );''');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS warehouse_branches (
+                warehouse_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                PRIMARY KEY (warehouse_id, branch_id)
+              );''');
+          } catch (_) {}
+          // If the join table is empty but the warehouses table still has
+          // branch_id values (legacy), copy them over to the join table.
+          try {
+            await customStatement('''INSERT OR IGNORE INTO warehouse_branches (warehouse_id, branch_id)
+              SELECT id, branch_id FROM warehouses WHERE branch_id IS NOT NULL AND branch_id <> ''
+              AND NOT EXISTS (SELECT 1 FROM warehouse_branches wb WHERE wb.warehouse_id = warehouses.id);
+            ''');
           } catch (_) {}
         },
       );
@@ -237,13 +271,15 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<Map<String, dynamic>?> getWarehouseByIdRaw(String id) async {
-    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE id = '\$id'").get();
+    final wid = id.replaceAll("'", "''");
+    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE id = '$wid'").get();
     if (rows.isEmpty) return null;
     return rows.first.data;
   }
 
   Future<List<Map<String, dynamic>>> getWarehousesByBranchIdRaw(String branchId) async {
-    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE branch_id = '\$branchId'").get();
+    final bid = branchId.replaceAll("'", "''");
+    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE branch_id = '$bid'").get();
     return rows.map((r) => r.data).toList();
   }
 
@@ -264,7 +300,43 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteWarehouseRaw(String id) async {
     try {
-      await customStatement("DELETE FROM warehouses WHERE id = '\$id'");
+      final wid = id.replaceAll("'", "''");
+      await customStatement("DELETE FROM warehouses WHERE id = '$wid'");
     } catch (_) {}
+  }
+
+  // WarehouseBranches helpers
+  Future<List<Map<String, dynamic>>> getAllWarehouseBranchesRaw() async {
+    final rows = await customSelect('SELECT warehouse_id, branch_id FROM warehouse_branches').get();
+    return rows.map((r) => r.data).toList();
+  }
+
+  Future<void> insertOrUpdateWarehouseBranchRaw(String warehouseId, String branchId) async {
+    final wid = warehouseId.replaceAll("'", "''");
+    final bid = branchId.replaceAll("'", "''");
+    final sql = "INSERT OR REPLACE INTO warehouse_branches (warehouse_id, branch_id) VALUES ('$wid', '$bid');";
+    try {
+      await customStatement(sql);
+    } catch (_) {}
+  }
+
+  Future<void> deleteWarehouseBranchRaw(String warehouseId, String branchId) async {
+    final wid = warehouseId.replaceAll("'", "''");
+    final bid = branchId.replaceAll("'", "''");
+    try {
+      await customStatement("DELETE FROM warehouse_branches WHERE warehouse_id = '$wid' AND branch_id = '$bid'");
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> getBranchesForWarehouseRaw(String warehouseId) async {
+    final wid = warehouseId.replaceAll("'", "''");
+    final rows = await customSelect("SELECT b.* FROM branches b JOIN warehouse_branches wb ON b.id = wb.branch_id WHERE wb.warehouse_id = '$wid'").get();
+    return rows.map((r) => r.data).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getWarehousesForBranchRaw(String branchId) async {
+    final bid = branchId.replaceAll("'", "''");
+    final rows = await customSelect("SELECT w.* FROM warehouses w JOIN warehouse_branches wb ON w.id = wb.warehouse_id WHERE wb.branch_id = '$bid'").get();
+    return rows.map((r) => r.data).toList();
   }
 }

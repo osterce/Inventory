@@ -1,4 +1,5 @@
 import '../../../../core/data/local/app_database.dart' show AppDatabase;
+import 'warehouse_branch_dao.dart';
 import '../../domain/entities/warehouse.dart' as domain;
 
 abstract class WarehouseLocalDataSource {
@@ -11,10 +12,16 @@ abstract class WarehouseLocalDataSource {
 
 class WarehouseLocalDataSourceImpl implements WarehouseLocalDataSource {
   final AppDatabase db;
-  WarehouseLocalDataSourceImpl(this.db);
+  final WarehouseBranchDao branchDao;
+  WarehouseLocalDataSourceImpl(this.db, this.branchDao);
 
   @override
   Future<void> deleteWarehouse(String id) async {
+    // Remove any many-to-many mappings for this warehouse, then delete the
+    // warehouse row itself.
+    try {
+      await branchDao.replaceMappingsForWarehouse(id, []);
+    } catch (_) {}
     await db.deleteWarehouseRaw(id);
   }
 
@@ -57,6 +64,22 @@ class WarehouseLocalDataSourceImpl implements WarehouseLocalDataSource {
 
   @override
   Future<List<domain.Warehouse>> getWarehousesByBranch(String branchId) async {
+    // Prefer the many-to-many mapping when present; fallback to legacy
+    // branch_id column query for backward compatibility.
+    final mappedRows = await db.getWarehousesForBranchRaw(branchId);
+    if (mappedRows.isNotEmpty) {
+      return mappedRows
+          .map((r) => domain.Warehouse(
+                id: r['id']?.toString() ?? '',
+                name: r['name']?.toString() ?? '',
+                description: r['description']?.toString(),
+                branchId: r['branch_id']?.toString() ?? '',
+                isActive: r['is_active'] == null ? true : ((r['is_active'] is int ? (r['is_active'] as int) == 1 : (r['is_active'] == true))),
+                createdAt: r['created_at'] != null ? DateTime.tryParse(r['created_at'] as String) : null,
+                updatedAt: r['updated_at'] != null ? DateTime.tryParse(r['updated_at'] as String) : null,
+              ))
+          .toList();
+    }
     final rows = await db.getWarehousesByBranchIdRaw(branchId);
     return rows
         .map((r) => domain.Warehouse(

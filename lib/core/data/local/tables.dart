@@ -122,3 +122,13 @@ class EmployeeWarehouses extends Table {
   @override
   Set<Column> get primaryKey => {employeeId, warehouseId};
 }
+
+/// Many-to-many mapping between warehouses and branches. Allows a warehouse
+/// to be associated with multiple branches and vice-versa.
+class WarehouseBranches extends Table {
+  TextColumn get warehouseId => text().named('warehouse_id').references(Warehouses, #id)();
+  TextColumn get branchId => text().named('branch_id').references(Branches, #id)();
+
+  @override
+  Set<Column> get primaryKey => {warehouseId, branchId};
+}

@@ -67,6 +67,7 @@ import 'features/branch_management/presentation/bloc/branch_bloc.dart';
 // Warehouse management imports
 import 'features/warehouse_management/data/datasources/warehouse_local_data_source.dart';
 import 'features/warehouse_management/data/datasources/warehouse_remote_data_source.dart';
+import 'features/warehouse_management/data/datasources/warehouse_branch_dao.dart';
 import 'features/warehouse_management/data/repository/warehouse_repository_impl.dart';
 import 'features/warehouse_management/domain/repositories/warehouse_repository.dart';
 import 'features/warehouse_management/domain/use_cases/create_warehouse.dart';
@@ -318,7 +319,9 @@ Future<void> initDI() async {
   ));
 
   // Warehouse management
-  sl.registerLazySingleton<WarehouseLocalDataSource>(() => WarehouseLocalDataSourceImpl(appDb));
+  // WarehouseBranches DAO (manages many-to-many mappings)
+  sl.registerLazySingleton<WarehouseBranchDao>(() => WarehouseBranchDao(db: appDb));
+  sl.registerLazySingleton<WarehouseLocalDataSource>(() => WarehouseLocalDataSourceImpl(appDb, sl.get<WarehouseBranchDao>()));
   sl.registerLazySingleton<WarehouseRemoteDataSource>(() => WarehouseRemoteDataSourceImpl(Supabase.instance.client));
 
   sl.registerLazySingleton<WarehouseRepository>(() => WarehouseRepositoryImpl(
@@ -326,6 +329,7 @@ Future<void> initDI() async {
     remote: sl.get<WarehouseRemoteDataSource>(),
     syncService: sl.get<SyncService>(),
     connectivity: sl.get<Connectivity>(),
+    branchDao: sl.get<WarehouseBranchDao>(),
   ));
 
   sl.registerLazySingleton<CreateWarehouse>(() => CreateWarehouse(sl.get<WarehouseRepository>()));

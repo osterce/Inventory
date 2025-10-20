@@ -7,14 +7,28 @@ import '../../domain/repositories/warehouse_repository.dart';
 import '../../../../core/data/sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'dart:developer' as developer;
+import 'package:get_it/get_it.dart';
+import '../datasources/warehouse_branch_dao.dart';
 
 class WarehouseRepositoryImpl implements WarehouseRepository {
   final WarehouseLocalDataSource local;
   final WarehouseRemoteDataSource remote;
   final SyncService syncService;
   final Connectivity connectivity;
+  final WarehouseBranchDao branchDao;
 
-  WarehouseRepositoryImpl({required this.local, required this.remote, required this.syncService, required this.connectivity});
+  // Constructor: accepts dependencies or resolves them from GetIt if not provided.
+  WarehouseRepositoryImpl({
+    WarehouseLocalDataSource? local,
+    WarehouseRemoteDataSource? remote,
+    SyncService? syncService,
+    Connectivity? connectivity,
+    WarehouseBranchDao? branchDao,
+  })  : local = local ?? GetIt.instance.get<WarehouseLocalDataSource>(),
+        remote = remote ?? GetIt.instance.get<WarehouseRemoteDataSource>(),
+        syncService = syncService ?? GetIt.instance.get<SyncService>(),
+        connectivity = connectivity ?? GetIt.instance.get<Connectivity>(),
+        branchDao = branchDao ?? GetIt.instance.get<WarehouseBranchDao>();
 
   @override
   Future<Either<Failure, domain.Warehouse>> createWarehouse(domain.Warehouse warehouse) async {
@@ -29,7 +43,15 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       if (online) {
         try {
           developer.log('warehouse:create - attempting remote create for id=${warehouse.id}', name: 'warehouse_repository');
-          final resp = await remote.createWarehouse(warehouse);
+          // collect branch mappings for this warehouse to pass to remote
+          List<String> branchIds = [warehouse.branchId];
+          try {
+            final mapped = await branchDao.getBranchesForWarehouse(warehouse.id);
+            if (mapped.isNotEmpty) {
+              branchIds = mapped.map((m) => m['branch_id']?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+            }
+          } catch (_) {}
+          final resp = await remote.createWarehouse(warehouse, branchIds: branchIds);
           developer.log('warehouse:create - remote.create returned: ${resp != null ? resp.toString() : 'null'}', name: 'warehouse_repository');
           if (resp != null) {
             try {
@@ -51,7 +73,35 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
               );
               developer.log('warehouse:create - updating local with remote data id=${updated.id}', name: 'warehouse_repository');
               await local.insertOrUpdateWarehouse(updated);
+              // If remote returned branch_ids mapping, persist them locally
+              try {
+                if (resp.containsKey('branch_ids') && resp['branch_ids'] is List) {
+                  final remoteBranchIds = (resp['branch_ids'] as List).map((e) => e?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+                  await branchDao.replaceMappingsForWarehouse(updated.id, remoteBranchIds);
+                }
+              } catch (_) {}
               developer.log('warehouse:create - local updated with remote data id=${updated.id}', name: 'warehouse_repository');
+              // If the remote assigned a different ID than the local one we
+              // used (e.g., local used a timestamp-based temp id), migrate any
+              // mappings from the temp id to the remote id.
+              try {
+                final remoteIdStr = resp['id']?.toString();
+                if (remoteIdStr != null && remoteIdStr.isNotEmpty && remoteIdStr != warehouse.id) {
+                  // Move mappings from warehouse.id -> remoteIdStr
+                  final existing = await branchDao.getBranchesForWarehouse(warehouse.id);
+                  final branchIds = existing.map((m) => m['branch_id']?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+                  if (branchIds.isNotEmpty) {
+                    // Delete old mappings and insert under new id
+                    await branchDao.replaceMappingsForWarehouse(remoteIdStr, branchIds);
+                    // Remove mappings under the temp id
+                    for (final bid in branchIds) {
+                      try {
+                        await branchDao.removeMapping(warehouseId: warehouse.id, branchId: bid);
+                      } catch (_) {}
+                    }
+                  }
+                }
+              } catch (_) {}
             } catch (_) {}
           }
           developer.log('warehouse:create - calling syncService.syncLocalToRemote()', name: 'warehouse_repository');
@@ -116,7 +166,15 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       final bool online = !connStr.contains('none');
       if (online) {
         try {
-          final resp = await remote.updateWarehouse(warehouse);
+          // collect branch mappings and pass to remote update
+          List<String> branchIds = [warehouse.branchId];
+          try {
+            final mapped = await branchDao.getBranchesForWarehouse(warehouse.id);
+            if (mapped.isNotEmpty) {
+              branchIds = mapped.map((m) => m['branch_id']?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+            }
+          } catch (_) {}
+          final resp = await remote.updateWarehouse(warehouse, branchIds: branchIds);
           if (resp != null) {
             try {
               final updatedAt = resp.containsKey('updated_at') && resp['updated_at'] != null
@@ -132,6 +190,13 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
                 updatedAt: updatedAt,
               );
               await local.insertOrUpdateWarehouse(updated);
+              // Update local mappings if remote provides branch_ids
+              try {
+                if (resp.containsKey('branch_ids') && resp['branch_ids'] is List) {
+                  final remoteBranchIds = (resp['branch_ids'] as List).map((e) => e?.toString() ?? '').where((s) => s.isNotEmpty).toList();
+                  await branchDao.replaceMappingsForWarehouse(updated.id, remoteBranchIds);
+                }
+              } catch (_) {}
             } catch (_) {}
           }
           await syncService.syncLocalToRemote();
