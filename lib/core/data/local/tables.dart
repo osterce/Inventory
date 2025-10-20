@@ -61,11 +61,64 @@ class Warehouses extends Table {
   TextColumn get id => text()();
   TextColumn get name => text().withLength(min: 1, max: 255)();
   TextColumn get description => text().nullable()();
-  TextColumn get branchId => text()();
+  TextColumn get branchId => text().named('branch_id').references(Branches, #id)();
   BoolColumn get isActive => boolean().withDefault(Constant(true))();
   DateTimeColumn get createdAt => dateTime().nullable()();
   DateTimeColumn get updatedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Products available in the catalogue. Products can be stored in multiple
+/// warehouses. The many-to-many relation is modelled by `inventory`.
+class Products extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 255)();
+  TextColumn get description => text().nullable()();
+  RealColumn get price => real().withDefault(Constant(0.0))();
+  TextColumn get sku => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(Constant(true))();
+  DateTimeColumn get createdAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Inventory/stock table representing product quantities per warehouse.
+/// Each record links a product with a warehouse and a quantity.
+class Inventory extends Table {
+  TextColumn get id => text()();
+  TextColumn get productId => text().named('product_id').references(Products, #id)();
+  TextColumn get warehouseId => text().named('warehouse_id').references(Warehouses, #id)();
+  IntColumn get quantity => integer().withDefault(Constant(0))();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Employees (users) linked to a branch and optionally to many warehouses.
+class Employees extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 255)();
+  TextColumn get email => text().withLength(min: 1, max: 255)();
+  TextColumn get roleId => text().nullable()();
+  TextColumn get branchId => text().named('branch_id').references(Branches, #id)();
+  BoolColumn get isActive => boolean().withDefault(Constant(true))();
+  DateTimeColumn get createdAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Many-to-many mapping between employees and warehouses.
+class EmployeeWarehouses extends Table {
+  TextColumn get employeeId => text().named('employee_id').references(Employees, #id)();
+  TextColumn get warehouseId => text().named('warehouse_id').references(Warehouses, #id)();
+
+  @override
+  Set<Column> get primaryKey => {employeeId, warehouseId};
 }

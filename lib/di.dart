@@ -10,6 +10,19 @@ import 'core/data/datasources/inventory_remote_data_source.dart';
 import 'core/data/datasources/inventory_local_data_source_impl.dart';
 import 'core/data/datasources/inventory_remote_data_source_impl.dart';
 import 'core/data/repository/inventory_repository.dart';
+// Products & Employees (new offline-first entities)
+import 'core/data/datasources/products_local_data_source.dart';
+import 'core/data/datasources/products_remote_data_source.dart';
+import 'core/data/repository/products_repository.dart';
+// Product use-cases
+import 'features/product_management/domain/use_cases/create_product.dart';
+import 'features/product_management/domain/use_cases/get_products.dart';
+import 'features/product_management/domain/use_cases/update_product.dart';
+import 'features/product_management/domain/use_cases/delete_product.dart';
+import 'features/product_management/presentation/bloc/product_bloc.dart';
+import 'core/data/datasources/employees_local_data_source.dart';
+import 'core/data/datasources/employees_remote_data_source.dart';
+import 'core/data/repository/employees_repository.dart';
 import 'core/data/sync/sync_service.dart';
 import 'features/login/data/datasources/login_remote_data_source.dart';
 import 'features/login/data/datasources/login_local_data_source.dart';
@@ -61,6 +74,18 @@ import 'features/warehouse_management/domain/use_cases/get_warehouses.dart';
 import 'features/warehouse_management/domain/use_cases/update_warehouse.dart';
 import 'features/warehouse_management/domain/use_cases/delete_warehouse.dart';
 import 'features/warehouse_management/presentation/bloc/warehouse_bloc.dart';
+// Employee feature
+import 'features/employee_management/domain/use_cases/create_employee.dart';
+import 'features/employee_management/domain/use_cases/get_employees.dart';
+import 'features/employee_management/domain/use_cases/update_employee.dart';
+import 'features/employee_management/domain/use_cases/delete_employee.dart';
+import 'features/employee_management/presentation/bloc/employees_bloc.dart';
+// Inventory feature
+import 'features/inventory_management/domain/use_cases/create_inventory.dart';
+import 'features/inventory_management/domain/use_cases/get_inventory.dart';
+import 'features/inventory_management/domain/use_cases/update_inventory.dart';
+import 'features/inventory_management/domain/use_cases/delete_inventory.dart';
+import 'features/inventory_management/presentation/bloc/inventory_bloc.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -108,6 +133,40 @@ Future<void> initDI() async {
 
   // Placeholders: register datasources/repositories later
   // Register datasources
+  // Products
+  sl.registerLazySingleton<ProductsLocalDataSource>(() => ProductsLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<ProductsRemoteDataSource>(() => ProductsRemoteDataSourceImpl(Supabase.instance.client));
+  // Provide optional sync/connectivity to products repository
+  sl.registerLazySingleton<ProductsRepository>(() => ProductsRepositoryImpl(
+    local: sl.get<ProductsLocalDataSource>(),
+    remote: sl.get<ProductsRemoteDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+  // Product use-cases
+  sl.registerLazySingleton<CreateProduct>(() => CreateProduct(sl.get<ProductsRepository>()));
+  sl.registerLazySingleton<GetProducts>(() => GetProducts(sl.get<ProductsRepository>()));
+  sl.registerLazySingleton<UpdateProduct>(() => UpdateProduct(sl.get<ProductsRepository>()));
+  sl.registerLazySingleton<DeleteProduct>(() => DeleteProduct(sl.get<ProductsRepository>()));
+  // Product Bloc
+  sl.registerFactory(() => ProductBloc(
+    createProduct: sl.get<CreateProduct>(),
+    getProducts: sl.get<GetProducts>(),
+    updateProduct: sl.get<UpdateProduct>(),
+    deleteProduct: sl.get<DeleteProduct>(),
+  ));
+
+  // Employees
+  sl.registerLazySingleton<EmployeesLocalDataSource>(() => EmployeesLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<EmployeesRemoteDataSource>(() => EmployeesRemoteDataSourceImpl(Supabase.instance.client));
+  // Employees repository (offline-first pattern). Includes SyncService and Connectivity
+  sl.registerLazySingleton<EmployeesRepository>(() => EmployeesRepositoryImpl(
+    local: sl.get<EmployeesLocalDataSource>(),
+    remote: sl.get<EmployeesRemoteDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+
   sl.registerLazySingleton<InventoryLocalDataSource>(
     () => InventoryLocalDataSourceImpl(appDb),
   );
@@ -121,6 +180,8 @@ Future<void> initDI() async {
     () => InventoryRepositoryImpl(
       local: sl.get<InventoryLocalDataSource>(),
       remote: sl.get<InventoryRemoteDataSource>(),
+      syncService: sl.get<SyncService>(),
+      connectivity: sl.get<Connectivity>(),
     ),
   );
 
@@ -207,6 +268,30 @@ Future<void> initDI() async {
     getRoles: sl.get<GetRoles>(),
     updateRole: sl.get<UpdateRole>(),
     deleteRole: sl.get<DeleteRole>(),
+  ));
+
+  // Employee management use-cases and bloc
+  sl.registerLazySingleton<CreateEmployee>(() => CreateEmployee(sl.get<EmployeesRepository>()));
+  sl.registerLazySingleton<GetEmployees>(() => GetEmployees(sl.get<EmployeesRepository>()));
+  sl.registerLazySingleton<UpdateEmployee>(() => UpdateEmployee(sl.get<EmployeesRepository>()));
+  sl.registerLazySingleton<DeleteEmployee>(() => DeleteEmployee(sl.get<EmployeesRepository>()));
+  sl.registerFactory<EmployeesBloc>(() => EmployeesBloc(
+    createEmployee: sl.get<CreateEmployee>(),
+    getEmployees: sl.get<GetEmployees>(),
+    updateEmployee: sl.get<UpdateEmployee>(),
+    deleteEmployee: sl.get<DeleteEmployee>(),
+  ));
+
+  // Inventory management use-cases and bloc
+  sl.registerLazySingleton<CreateInventory>(() => CreateInventory(sl.get<InventoryRepository>()));
+  sl.registerLazySingleton<GetInventory>(() => GetInventory(sl.get<InventoryRepository>()));
+  sl.registerLazySingleton<UpdateInventory>(() => UpdateInventory(sl.get<InventoryRepository>()));
+  sl.registerLazySingleton<DeleteInventory>(() => DeleteInventory(sl.get<InventoryRepository>()));
+  sl.registerFactory<InventoryBloc>(() => InventoryBloc(
+    createInventory: sl.get<CreateInventory>(),
+    getInventory: sl.get<GetInventory>(),
+    updateInventory: sl.get<UpdateInventory>(),
+    deleteInventory: sl.get<DeleteInventory>(),
   ));
 
   // Branch management

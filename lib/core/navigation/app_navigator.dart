@@ -19,6 +19,15 @@ import '../../features/branch_management/presentation/screens/branch_form_screen
 import '../../features/branch_management/presentation/screens/branch_detail_screen.dart';
 import '../../features/warehouse_management/presentation/bloc/warehouse_bloc.dart';
 import '../../features/warehouse_management/presentation/screens/warehouse_list_screen.dart';
+// Product / Inventory / Employees placeholders and blocs
+import '../../features/product_management/presentation/screens/product_list_screen.dart';
+import '../../features/product_management/presentation/screens/product_form_screen.dart';
+import '../../features/product_management/presentation/bloc/product_bloc.dart';
+import '../../features/inventory_management/presentation/bloc/inventory_bloc.dart';
+import '../../features/inventory_management/presentation/screens/inventory_list_screen.dart';
+import '../../features/inventory_management/presentation/screens/inventory_form_screen.dart';
+import '../../features/employee_management/presentation/bloc/employees_bloc.dart';
+import '../../features/employee_management/presentation/screens/employees_list_screen.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -100,8 +109,26 @@ class AppNavigator extends StatelessWidget {
                 value: sl.get<WarehouseBloc>(),
                 child: WarehouseDetailScreen(warehouse: ModalRoute.of(context)!.settings.arguments as dynamic),
               ),
+          // Product / Inventory / Employees placeholders
+            '/products': (context) => BlocProvider<ProductBloc>.value(
+                  value: sl.get<ProductBloc>(),
+                  child: ProductListScreen(),
+                ),
+          '/products/new': (context) => const ProductFormScreen(),
+          '/products/edit': (context) => ProductFormScreen(product: ModalRoute.of(context)!.settings.arguments as dynamic),
+          '/inventory/new': (context) => const InventoryFormScreen(),
+          '/inventory/edit': (context) => InventoryFormScreen(item: ModalRoute.of(context)!.settings.arguments as dynamic),
+          '/inventory': (context) => BlocProvider<InventoryBloc>.value(
+                value: sl.get<InventoryBloc>(),
+                child: const InventoryListScreen(),
+              ),
+          '/employees': (context) => BlocProvider<EmployeesBloc>.value(
+                value: sl.get<EmployeesBloc>(),
+                child: const EmployeesListScreen(),
+              ),
         },
       ),
     );
   }
 }
+

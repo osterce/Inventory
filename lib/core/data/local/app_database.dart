@@ -3,11 +3,11 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses])
+@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses, Products, Inventory, Employees, EmployeeWarehouses])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -54,6 +54,50 @@ class AppDatabase extends _$AppDatabase {
               );''');
             } catch (_) {}
           }
+          // If upgrading to schema 9, add products, inventory, employees and the
+          // join table employee_warehouses.
+          if (from < 9) {
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS products (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT,
+                price REAL DEFAULT 0,
+                sku TEXT,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+            } catch (_) {}
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS inventory (
+                id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                updated_at TEXT
+              );''');
+            } catch (_) {}
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS employees (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                role_id TEXT,
+                branch_id TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+            } catch (_) {}
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS employee_warehouses (
+                employee_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                PRIMARY KEY (employee_id, warehouse_id)
+              );''');
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -71,6 +115,47 @@ class AppDatabase extends _$AppDatabase {
                 is_active INTEGER DEFAULT 1,
                 created_at TEXT,
                 updated_at TEXT
+              );''');
+          } catch (_) {}
+          // Ensure new tables exist as well
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS products (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT,
+                price REAL DEFAULT 0,
+                sku TEXT,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS inventory (
+                id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                updated_at TEXT
+              );''');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS employees (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                role_id TEXT,
+                branch_id TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS employee_warehouses (
+                employee_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                PRIMARY KEY (employee_id, warehouse_id)
               );''');
           } catch (_) {}
         },

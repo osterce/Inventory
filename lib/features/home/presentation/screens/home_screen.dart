@@ -95,20 +95,26 @@ class _AppDrawer extends StatelessWidget {
                     if (isAdmin) ...[
                       ListTile(
                         leading: const Icon(Icons.inventory_2),
-                        title: const Text('Inventarios'),
+                        title: const Text('Administrar inventarios'),
                         onTap: () {
                           Navigator.of(context).pop();
-                          // Placeholder: navigate to inventories module when added
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Módulo Inventarios aún no implementado')));
+                          Navigator.of(context).pushNamed('/inventory');
                         },
                       ),
                       ListTile(
                         leading: const Icon(Icons.shopping_bag),
-                        title: const Text('Productos'),
+                        title: const Text('Administrar productos'),
                         onTap: () {
                           Navigator.of(context).pop();
-                          // Placeholder
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Módulo Productos aún no implementado')));
+                          Navigator.of(context).pushNamed('/products');
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.people),
+                        title: const Text('Administrar empleados'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pushNamed('/employees');
                         },
                       ),
                       ListTile(

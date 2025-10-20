@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
- 
+
 import '../local/app_database.dart';
+import '../local/daos.dart';
 import 'package:drift/drift.dart' as d;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -249,6 +250,93 @@ class SyncService {
         // remote user_branches not found; skip
       } else {
         // ignored
+      }
+    }
+    // Products (use typed DAO)
+    final productsTable = _tableName('SUPABASE_PRODUCTS_TABLE', 'products');
+    try {
+      final products = await ProductsDao(db).getAllProducts();
+      final List<Map<String, dynamic>> prows = products.map((p) => {
+        'id': p.id,
+        'name': p.name,
+        'description': p.description,
+        'price': p.price,
+        'sku': p.sku,
+        'is_active': p.isActive,
+        'created_at': p.createdAt?.toIso8601String(),
+        'updated_at': p.updatedAt?.toIso8601String(),
+      }).toList();
+      if (prows.isNotEmpty) {
+        await client.from(productsTable).upsert(prows).select();
+      }
+    } catch (e) {
+      if (e is PostgrestException && e.code == 'PGRST205') {
+        // remote products table not found; skip
+      }
+    }
+
+    // Inventory
+    final inventoryTable = _tableName('SUPABASE_INVENTORY_TABLE', 'inventory');
+    try {
+      final inv = await InventoryDao(db).getAllInventory();
+      if (inv.isNotEmpty) {
+        final List<Map<String, dynamic>> payload = inv.map((p) => {
+          'id': p.id,
+          'product_id': p.productId,
+          'warehouse_id': p.warehouseId,
+          'quantity': p.quantity,
+          'updated_at': p.updatedAt?.toIso8601String(),
+        }).toList();
+        await client.from(inventoryTable).upsert(payload).select();
+      }
+    } catch (e) {
+      if (e is PostgrestException && e.code == 'PGRST205') {
+        // inventory table missing remotely
+      }
+    }
+
+    // Employees
+    final employeesTable = _tableName('SUPABASE_EMPLOYEES_TABLE', 'employees');
+    try {
+      final emps = await EmployeesDao(db).getAllEmployees();
+      if (emps.isNotEmpty) {
+        final List<Map<String, dynamic>> payload = emps.map((e) => {
+          'id': e.id,
+          'name': e.name,
+          'email': e.email,
+          'role_id': e.roleId,
+          'branch_id': e.branchId,
+          'is_active': e.isActive,
+          'created_at': e.createdAt?.toIso8601String(),
+          'updated_at': e.updatedAt?.toIso8601String(),
+        }).toList();
+        await client.from(employeesTable).upsert(payload).select();
+      }
+    } catch (e) {
+      if (e is PostgrestException && e.code == 'PGRST205') {
+        // employees table missing remotely
+      }
+    }
+
+    // Employee <-> Warehouses mappings
+    final ewTable = _tableName('SUPABASE_EMPLOYEE_WAREHOUSES_TABLE', 'employee_warehouses');
+    try {
+      // fetch local mappings
+      List<Map<String, dynamic>> mappings = const [] as List<Map<String, dynamic>>;
+      try {
+        final rows = await EmployeesDao(db).getEmployeeWarehouses();
+        mappings = rows.map((r) => {'employee_id': r.employeeId, 'warehouse_id': r.warehouseId}).toList();
+      } catch (_) {}
+      if (mappings.isNotEmpty) {
+        final List<Map<String, dynamic>> payload = mappings.map((m) => {
+          'employee_id': m['employee_id'],
+          'warehouse_id': m['warehouse_id'],
+        }).toList();
+        await client.from(ewTable).upsert(payload).select();
+      }
+    } catch (e) {
+      if (e is PostgrestException && e.code == 'PGRST205') {
+        // remote mapping table missing
       }
     }
   }
