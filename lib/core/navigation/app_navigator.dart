@@ -17,6 +17,8 @@ import '../../features/branch_management/presentation/bloc/branch_bloc.dart';
 import '../../features/branch_management/presentation/screens/branch_list_screen.dart';
 import '../../features/branch_management/presentation/screens/branch_form_screen.dart';
 import '../../features/branch_management/presentation/screens/branch_detail_screen.dart';
+import '../../features/warehouse_management/presentation/bloc/warehouse_bloc.dart';
+import '../../features/warehouse_management/presentation/screens/warehouse_list_screen.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -85,6 +87,18 @@ class AppNavigator extends StatelessWidget {
           '/branches/detail': (context) => BlocProvider<BranchBloc>.value(
                 value: sl.get<BranchBloc>(),
                 child: BranchDetailScreen(branch: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/warehouses': (context) => BlocProvider<WarehouseBloc>.value(
+                value: sl.get<WarehouseBloc>(),
+                child: const WarehouseListScreen(),
+              ),
+          '/warehouses/new': (context) => BlocProvider<WarehouseBloc>.value(
+                value: sl.get<WarehouseBloc>(),
+                child: WarehouseFormScreen(warehouse: ModalRoute.of(context)!.settings.arguments as dynamic),
+              ),
+          '/warehouses/detail': (context) => BlocProvider<WarehouseBloc>.value(
+                value: sl.get<WarehouseBloc>(),
+                child: WarehouseDetailScreen(warehouse: ModalRoute.of(context)!.settings.arguments as dynamic),
               ),
         },
       ),

@@ -3,11 +3,11 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches])
+@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +40,20 @@ class AppDatabase extends _$AppDatabase {
               await customStatement('ALTER TABLE users ADD COLUMN pending_remote_insert INTEGER DEFAULT 0');
             } catch (_) {}
           }
+          // If upgrading to schema 8, ensure warehouses table exists
+          if (from < 8) {
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS warehouses (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT,
+                branch_id TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -47,6 +61,17 @@ class AppDatabase extends _$AppDatabase {
         beforeOpen: (details) async {
           try {
             await customStatement('ALTER TABLE users ADD COLUMN pending_remote_insert INTEGER DEFAULT 0');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS warehouses (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT,
+                branch_id TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT,
+                updated_at TEXT
+              );''');
           } catch (_) {}
         },
       );
@@ -116,5 +141,45 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> clearToken(String key) async {
     await (delete(appTokens)..where((t) => t.key.equals(key))).go();
+  }
+
+  // Warehouses helpers (raw SQL helpers to avoid referencing generated Drift types
+  // before build_runner has been executed). These return Map<String, dynamic>
+  // records that the local datasource maps to domain entities.
+  Future<List<Map<String, dynamic>>> getAllWarehousesRaw() async {
+    final rows = await customSelect('SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses').get();
+    return rows.map((r) => r.data).toList();
+  }
+
+  Future<Map<String, dynamic>?> getWarehouseByIdRaw(String id) async {
+    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE id = '\$id'").get();
+    if (rows.isEmpty) return null;
+    return rows.first.data;
+  }
+
+  Future<List<Map<String, dynamic>>> getWarehousesByBranchIdRaw(String branchId) async {
+    final rows = await customSelect("SELECT id, name, description, branch_id, is_active, created_at, updated_at FROM warehouses WHERE branch_id = '\$branchId'").get();
+    return rows.map((r) => r.data).toList();
+  }
+
+  Future<void> insertOrUpdateWarehouseRaw(Map<String, dynamic> row) async {
+    // Use INSERT OR REPLACE for simplicity (will replace the row with same PK)
+    final id = row['id']?.toString() ?? '';
+    final name = (row['name'] as String?)?.replaceAll("'", "''") ?? '';
+    final description = (row['description'] as String?)?.replaceAll("'", "''") ?? '';
+    final branchId = (row['branch_id'] as String?)?.replaceAll("'", "''") ?? '';
+    final isActive = (row['is_active'] == null) ? 1 : ((row['is_active'] as bool) ? 1 : 0);
+    final createdAt = row['created_at'] != null ? (row['created_at'] as String) : null;
+    final updatedAt = row['updated_at'] != null ? (row['updated_at'] as String) : null;
+  final sql = "INSERT OR REPLACE INTO warehouses (id, name, description, branch_id, is_active, created_at, updated_at) VALUES ('$id', '$name', '$description', '$branchId', $isActive, ${createdAt != null ? "'$createdAt'" : 'NULL'}, ${updatedAt != null ? "'$updatedAt'" : 'NULL'});";
+    try {
+      await customStatement(sql);
+    } catch (_) {}
+  }
+
+  Future<void> deleteWarehouseRaw(String id) async {
+    try {
+      await customStatement("DELETE FROM warehouses WHERE id = '\$id'");
+    } catch (_) {}
   }
 }

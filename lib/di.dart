@@ -51,6 +51,16 @@ import 'features/branch_management/domain/use_cases/get_branches.dart';
 import 'features/branch_management/domain/use_cases/update_branch.dart';
 import 'features/branch_management/domain/use_cases/delete_branch.dart';
 import 'features/branch_management/presentation/bloc/branch_bloc.dart';
+// Warehouse management imports
+import 'features/warehouse_management/data/datasources/warehouse_local_data_source.dart';
+import 'features/warehouse_management/data/datasources/warehouse_remote_data_source.dart';
+import 'features/warehouse_management/data/repository/warehouse_repository_impl.dart';
+import 'features/warehouse_management/domain/repositories/warehouse_repository.dart';
+import 'features/warehouse_management/domain/use_cases/create_warehouse.dart';
+import 'features/warehouse_management/domain/use_cases/get_warehouses.dart';
+import 'features/warehouse_management/domain/use_cases/update_warehouse.dart';
+import 'features/warehouse_management/domain/use_cases/delete_warehouse.dart';
+import 'features/warehouse_management/presentation/bloc/warehouse_bloc.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -220,6 +230,29 @@ Future<void> initDI() async {
     getBranches: sl.get<GetBranches>(),
     updateBranch: sl.get<UpdateBranch>(),
     deleteBranch: sl.get<DeleteBranch>(),
+  ));
+
+  // Warehouse management
+  sl.registerLazySingleton<WarehouseLocalDataSource>(() => WarehouseLocalDataSourceImpl(appDb));
+  sl.registerLazySingleton<WarehouseRemoteDataSource>(() => WarehouseRemoteDataSourceImpl(Supabase.instance.client));
+
+  sl.registerLazySingleton<WarehouseRepository>(() => WarehouseRepositoryImpl(
+    local: sl.get<WarehouseLocalDataSource>(),
+    remote: sl.get<WarehouseRemoteDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+
+  sl.registerLazySingleton<CreateWarehouse>(() => CreateWarehouse(sl.get<WarehouseRepository>()));
+  sl.registerLazySingleton<GetWarehouses>(() => GetWarehouses(sl.get<WarehouseRepository>()));
+  sl.registerLazySingleton<UpdateWarehouse>(() => UpdateWarehouse(sl.get<WarehouseRepository>()));
+  sl.registerLazySingleton<DeleteWarehouse>(() => DeleteWarehouse(sl.get<WarehouseRepository>()));
+
+  sl.registerLazySingleton<WarehouseBloc>(() => WarehouseBloc(
+    createWarehouse: sl.get<CreateWarehouse>(),
+    getWarehouses: sl.get<GetWarehouses>(),
+    updateWarehouse: sl.get<UpdateWarehouse>(),
+    deleteWarehouse: sl.get<DeleteWarehouse>(),
   ));
 }
 

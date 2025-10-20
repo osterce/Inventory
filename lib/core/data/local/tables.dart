@@ -56,3 +56,16 @@ class AppTokens extends Table {
   @override
   Set<Column> get primaryKey => {key};
 }
+
+class Warehouses extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 255)();
+  TextColumn get description => text().nullable()();
+  TextColumn get branchId => text()();
+  BoolColumn get isActive => boolean().withDefault(Constant(true))();
+  DateTimeColumn get createdAt => dateTime().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

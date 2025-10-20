@@ -135,6 +135,14 @@ class _AppDrawer extends StatelessWidget {
                           Navigator.of(context).pushNamed('/branches');
                         },
                       ),
+                      ListTile(
+                        leading: const Icon(Icons.warehouse),
+                        title: const Text('Administrar almacenes'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pushNamed('/warehouses');
+                        },
+                      ),
                     ],
                   ],
                 );
