@@ -1,5 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-// logging removed
+import 'dart:developer' as developer;
 import '../../domain/entities/branch.dart' as domain;
 
 abstract class BranchRemoteDataSource {
@@ -68,7 +68,36 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
 
   @override
   Future<void> deleteBranch(String id) async {
-    await client.from(_tableName()).delete().eq('id', id);
+    final table = _tableName();
+    try {
+      developer.log('branch_remote:delete - attempting to delete branch id=$id', name: 'branch_remote');
+      // Pre-check: does the row exist when queried with the same client?
+      try {
+        final check = await client.from(table).select().eq('id', id);
+        developer.log('branch_remote:delete - pre-delete select result: $check', name: 'branch_remote');
+      } catch (e) {
+        developer.log('branch_remote:delete - pre-delete select failed: $e', name: 'branch_remote', error: e);
+      }
+      // First remove any many-to-many mappings referencing this branch on the server
+      try {
+        final res2 = await client.from('warehouse_branches').delete().eq('branch_id', id).select();
+        developer.log('branch_remote:delete - warehouse_branches delete response: $res2', name: 'branch_remote');
+      } catch (e) {
+        developer.log('branch_remote:delete - failed to delete warehouse_branches for branch_id=$id : $e', name: 'branch_remote', error: e);
+      }
+      // Now delete the branch row itself
+      final res = await client.from(table).delete().eq('id', id).select();
+      developer.log('branch_remote:delete - supabase response: $res', name: 'branch_remote');
+      // If supabase returned no deleted rows, surface a warning
+      try {
+        if ((res as List).isEmpty) {
+          developer.log('branch_remote:delete - warning: delete returned no rows for id=$id', name: 'branch_remote');
+        }
+      } catch (_) {}
+    } catch (e) {
+      developer.log('branch_remote:delete - exception when deleting id=$id : $e', name: 'branch_remote', error: e);
+      rethrow;
+    }
   }
 
   @override

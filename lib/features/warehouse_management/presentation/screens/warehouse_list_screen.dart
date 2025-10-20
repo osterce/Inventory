@@ -177,9 +177,7 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
                 if (_selectedBranchIds.isEmpty) return; // require at least one
                 final id = widget.warehouse?.id ?? DateTime.now().millisecondsSinceEpoch.toString();
                 final wh = Warehouse(id: id, name: _nameC.text, description: _descC.text, branchId: _selectedBranchId ?? (_selectedBranchIds.isNotEmpty ? _selectedBranchIds.first : ''));
-                // Debug: show which branch ids are being saved
-                // ignore: avoid_print
-                print('Saving selected branchIds: $_selectedBranchIds for warehouse id=$id');
+                // Debug: selected branch ids are saved via DAO (removed temporary print)
                 // Persist mappings locally first so repository.createWarehouse
                 // can pick them up and send them to the remote API.
                 try {

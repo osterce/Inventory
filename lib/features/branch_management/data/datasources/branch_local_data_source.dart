@@ -61,6 +61,10 @@ class BranchLocalDataSourceImpl implements BranchLocalDataSource {
 
   @override
   Future<void> deleteBranch(String id) async {
+    // Delete any mappings in warehouse_branches referencing this branch first
+    try {
+      await db.customStatement("DELETE FROM warehouse_branches WHERE branch_id = '${id.replaceAll("'", "''")}'");
+    } catch (_) {}
     await (db.delete(db.branches)..where((t) => t.id.equals(id))).go();
   }
 }

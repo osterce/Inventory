@@ -7,6 +7,7 @@ import '../../domain/repositories/branch_repository.dart';
 import '../../../../core/data/sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 // logging removed
+import 'dart:developer' as developer;
 
 class BranchRepositoryImpl implements BranchRepository {
   final BranchLocalDataSource local;
@@ -75,13 +76,20 @@ class BranchRepositoryImpl implements BranchRepository {
     try {
       await local.deleteBranch(id);
   final connRaw = await connectivity.checkConnectivity();
-  final ConnectivityResult connRes = connRaw is ConnectivityResult ? connRaw as ConnectivityResult : ConnectivityResult.none;
-  final bool online = connRes != ConnectivityResult.none;
+  final connStr = connRaw.toString().toLowerCase();
+  final bool online = !connStr.contains('none');
       if (online) {
         try {
+          // Log before attempting remote delete
           await remote.deleteBranch(id);
           await syncService.syncLocalToRemote();
-        } catch (_) {}
+        } catch (e) {
+          // surface error to logs for debugging
+          // log error instead of printing
+          developer.log('branch_repository:delete - remote.deleteBranch failed id=$id error=$e', name: 'branch_repository', error: e);
+        }
+      } else {
+        developer.log('branch_repository:delete - offline, remote.deleteBranch skipped for id=$id', name: 'branch_repository');
       }
       return Right(true);
     } catch (e) {
