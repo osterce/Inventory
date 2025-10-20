@@ -4,10 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/user_bloc.dart';
 import '../../domain/entities/user.dart';
 import 'package:inventory/di.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 import 'package:inventory/core/data/local/app_database.dart' as local_db;
 // centralized logger
-import 'package:inventory/core/utils/app_logger.dart';
 // import 'package:flutter/foundation.dart'; // unused
 
 class UserFormScreen extends StatefulWidget {
@@ -157,14 +155,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   branchId: _selectedBranchId ?? '',
                 );
                 // Log payload and debug info
-                AppLogger.d('UserFormScreen: creating user localId=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'UserFormScreen');
-                AppLogger.d('UserFormScreen: password present=${pwd.isNotEmpty}', name: 'UserFormScreen');
-                try {
-                  final client = sl.get<supa.SupabaseClient>();
-                  AppLogger.d('UserFormScreen: currentAuthUser=${client.auth.currentUser?.id} email=${client.auth.currentUser?.email}', name: 'UserFormScreen');
-                } catch (e) {
-                  AppLogger.d('UserFormScreen: failed to read Supabase client from DI: $e', name: 'UserFormScreen');
-                }
+                
+                
                 bloc.add(CreateUserEvent(u, password: pwd));
               } else {
                 final old = widget.user!;
@@ -175,8 +167,8 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   roleId: _selectedRoleId ?? old.roleId,
                   branchId: _selectedBranchId ?? old.branchId,
                 );
-                AppLogger.d('UserFormScreen: updating user id=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'UserFormScreen');
-                bloc.add(UpdateUserEvent(u));
+                
+                    bloc.add(UpdateUserEvent(u));
               }
               // If bloc never emits (shouldn't happen) the screen will remain until a result or back pressed.
             },

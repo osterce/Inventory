@@ -6,8 +6,9 @@ import '../datasources/user_remote_data_source.dart';
 import '../../domain/repositories/user_repository.dart';
 import '../../../../core/data/sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import 'dart:io';
 
 class UserRepositoryImpl implements UserRepository {
   final UserLocalDataSource local;
@@ -17,6 +18,32 @@ class UserRepositoryImpl implements UserRepository {
 
   UserRepositoryImpl({required this.local, required this.remote, required this.syncService, required this.connectivity});
 
+  // Perform a robust online check: first consult connectivity_plus, then
+  // as a fallback perform a quick DNS lookup to ensure actual internet reachability.
+  Future<bool> _isOnline() async {
+    try {
+      final connRaw = await connectivity.checkConnectivity();
+      final connStr = connRaw.toString().toLowerCase();
+      bool online = !connStr.contains('none');
+
+      if (!online) {
+        // Fallback: attempt DNS lookup to verify internet access.
+        try {
+          final result = await InternetAddress.lookup('example.com').timeout(const Duration(seconds: 3));
+          online = result.isNotEmpty && result[0].rawAddress.isNotEmpty;
+          
+        } catch (e) {
+          
+          online = false;
+        }
+      }
+      return online;
+    } catch (e) {
+      
+      return false;
+    }
+  }
+
   @override
   Future<Either<Failure, domain.User>> createUser(domain.User user, {String? password}) async {
     try {
@@ -25,15 +52,7 @@ class UserRepositoryImpl implements UserRepository {
       await local.createUser(user);
       
       // attempt remote if online
-  final dynamic connRaw = await connectivity.checkConnectivity();
-  final bool online;
-  if (connRaw is ConnectivityResult) {
-    online = connRaw != ConnectivityResult.none;
-  } else if (connRaw is List<ConnectivityResult>) {
-    online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-  } else {
-    online = true;
-  }
+  final bool online = await _isOnline();
   if (online) {
         try {
           
@@ -62,13 +81,13 @@ class UserRepositoryImpl implements UserRepository {
   Future<Either<Failure, List<domain.User>>> getUsers({String? roleId, String? branchId}) async {
     try {
       final users = await local.getUsers(roleId: roleId, branchId: branchId);
-      // Distinguish numeric local ids from remote UUIDs for logging.
-      final numericId = RegExp(r'^\d+4');
+      // Distinguish numeric local ids from remote UUIDs.
+      final numericId = RegExp(r'^\d+');
       final localOnly = users.where((u) => numericId.hasMatch(u.id)).toList();
       final remoteOnly = users.where((u) => !numericId.hasMatch(u.id)).toList();
       if (kDebugMode) {
-        final ids = users.map((u) => u.id).toList();
-        developer.log('UserRepositoryImpl.getUsers: fetched=${users.length} localOnly=${localOnly.length} remoteOnly=${remoteOnly.length} ids=$ids', name: 'UserRepository');
+        // final ids = users.map((u) => u.id).toList();
+        // logging removed
       }
       // Return combined list: local-created first, then remote users.
       final combined = <domain.User>[];
@@ -84,15 +103,7 @@ class UserRepositoryImpl implements UserRepository {
   Future<Either<Failure, domain.User>> updateUser(domain.User user) async {
     try {
       await local.updateUser(user);
-  final dynamic connRaw = await connectivity.checkConnectivity();
-  final bool online;
-  if (connRaw is ConnectivityResult) {
-    online = connRaw != ConnectivityResult.none;
-  } else if (connRaw is List<ConnectivityResult>) {
-    online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-  } else {
-    online = true;
-  }
+  final bool online = await _isOnline();
   if (online) {
         try {
           final updated = await remote.updateUser(user);
@@ -102,7 +113,22 @@ class UserRepositoryImpl implements UserRepository {
               await local.markUserPendingRemoteInsert(user.id);
             } catch (_) {}
           }
+        } on PostgrestException catch (e) {
+          // Surface Postgrest errors to the UI
+          return Left(Failure(e.message));
+        } catch (e) {
+          // Other errors: fall back to marking pending
+          try {
+            await local.markUserPendingRemoteInsert(user.id);
+          } catch (_) {}
+        }
           await syncService.syncLocalToRemote();
+        
+      } else {
+        // Offline: mark local row as pending so sync will push it when connectivity is restored
+        
+        try {
+          await local.markUserPendingRemoteInsert(user.id);
         } catch (_) {}
       }
       return Right(user);
@@ -115,15 +141,7 @@ class UserRepositoryImpl implements UserRepository {
   Future<Either<Failure, Unit>> deleteUser(String userId) async {
     try {
       await local.deleteUser(userId);
-  final dynamic connRaw = await connectivity.checkConnectivity();
-  final bool online;
-  if (connRaw is ConnectivityResult) {
-    online = connRaw != ConnectivityResult.none;
-  } else if (connRaw is List<ConnectivityResult>) {
-    online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-  } else {
-    online = true;
-  }
+  final bool online = await _isOnline();
   if (online) {
         try {
           await remote.deleteUser(userId);

@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../presentation/bloc/register_bloc.dart';
 import '../../../../di.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -23,12 +22,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Las contraseñas no coinciden')));
       return;
     }
-    if (kDebugMode) developer.log('Register button pressed: email=${_emailCtrl.text.trim()}', name: 'RegisterScreen');
+  // register button pressed
     // dispatch bloc event via the provided context (must be under BlocProvider)
     try {
       ctx.read<RegisterBloc>().add(RegisterSubmitted(_emailCtrl.text.trim(), _passwordCtrl.text));
     } catch (e) {
-      if (kDebugMode) developer.log('Register dispatch error: $e', name: 'RegisterScreen');
+      // dispatch error
     }
   }
 

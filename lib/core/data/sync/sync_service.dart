@@ -1,7 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
-import '../../utils/app_logger.dart';
+ 
 import '../local/app_database.dart';
 import 'package:drift/drift.dart' as d;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -27,7 +25,7 @@ class SyncService {
   /// a successful sign-in (session available).
   Future<void> pushPendingUserProfiles() async {
     final usersTable = _tableName('SUPABASE_USERS_TABLE', 'users');
-    if (kDebugMode) developer.log('SyncService.pushPendingUserProfiles: start', name: 'SyncService');
+  // pushPendingUserProfiles: start
     // Defensive: the local DB schema may not include the `pending_remote_insert` column
     // (old DB files, emulator/simulator copies). Handle that case clearly and return
     // early so the app doesn't log an opaque SqliteException.
@@ -41,7 +39,7 @@ class SyncService {
     }
 
     if (pending.isEmpty) {
-      if (kDebugMode) developer.log('SyncService.pushPendingUserProfiles: no pending rows', name: 'SyncService');
+      // no pending rows
       return;
     }
 
@@ -97,9 +95,8 @@ class SyncService {
         'created_at': DateTime.now().toUtc().toIso8601String(),
       };
       try {
-        if (kDebugMode) developer.log('SyncService.pushPendingUserProfiles: inserting for pending localId=$localId payload=$payload', name: 'SyncService');
+        // inserting for pending localId
         final insertRes = await client.from(usersTable).insert(payload).select();
-        AppLogger.d('SyncService.pushPendingUserProfiles: insertRes=$insertRes', name: 'SyncService');
         // if succeeded, insert the remote row into local DB and remove the numeric local row
         try {
           if (insertRes.isNotEmpty) {
@@ -134,10 +131,9 @@ class SyncService {
             }
           }
         } catch (e) {
-          AppLogger.d('SyncService.pushPendingUserProfiles: apply-remote-to-local failed: $e', name: 'SyncService');
+          // apply-remote-to-local failed
         }
       } catch (e) {
-        if (kDebugMode) developer.log('SyncService.pushPendingUserProfiles: insert failed: $e', name: 'SyncService');
         // leave pending for retry
       }
     }
@@ -150,7 +146,7 @@ class SyncService {
 
   /// Push local DB rows to Supabase (upsert)
   Future<void> syncLocalToRemote() async {
-    if (kDebugMode) developer.log('SyncService.syncLocalToRemote: start', name: 'SyncService');
+  // syncLocalToRemote start
     // Users
     final usersTable = _tableName('SUPABASE_USERS_TABLE', 'users');
     try {
@@ -178,11 +174,9 @@ class SyncService {
           // synchronized when their respective users authenticate.
         }
       }
-      if (urows.isNotEmpty) {
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: upserting users count=${urows.length}', name: 'SyncService');
-        final ur = await client.from(usersTable).upsert(urows).select();
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: users upsert response=$ur', name: 'SyncService');
-      }
+  if (urows.isNotEmpty) {
+  await client.from(usersTable).upsert(urows).select();
+  }
     } catch (e) {
       // Handle missing table (Postgrest PGRST205) specially so the app doesn't spam logs with raw exceptions
       if (e is PostgrestException && e.code == 'PGRST205') {
@@ -205,11 +199,9 @@ class SyncService {
     'created_at': b.createdAt?.toIso8601String(),
     'updated_at': b.updatedAt?.toIso8601String(),
       }).toList();
-      if (brows.isNotEmpty) {
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: upserting branches count=${brows.length}', name: 'SyncService');
-        final br = await client.from(branchesTable).upsert(brows).select();
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: branches upsert response=$br', name: 'SyncService');
-      }
+  if (brows.isNotEmpty) {
+  await client.from(branchesTable).upsert(brows).select();
+  }
     } catch (e) {
       if (e is PostgrestException && e.code == 'PGRST205') {
         // remote branches table not found; skip branches sync
@@ -230,11 +222,9 @@ class SyncService {
         'created_at': r.createdAt?.toIso8601String(),
         'updated_at': r.updatedAt?.toIso8601String(),
       }).toList();
-      if (rrows.isNotEmpty) {
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: upserting roles count=${rrows.length}', name: 'SyncService');
-        final rr = await client.from(rolesTable).upsert(rrows).select();
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: roles upsert response=$rr', name: 'SyncService');
-      }
+  if (rrows.isNotEmpty) {
+  await client.from(rolesTable).upsert(rrows).select();
+  }
     } catch (e) {
       if (e is PostgrestException && e.code == 'PGRST205') {
         // remote roles table not found; skip
@@ -251,11 +241,9 @@ class SyncService {
         'user_id': ub.userId,
         'branch_id': ub.branchId,
       }).toList();
-      if (ubrows.isNotEmpty) {
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: upserting user_branches count=${ubrows.length}', name: 'SyncService');
-        final ur = await client.from(userBranchesTable).upsert(ubrows).select();
-        if (kDebugMode) developer.log('SyncService.syncLocalToRemote: user_branches upsert response=$ur', name: 'SyncService');
-      }
+  if (ubrows.isNotEmpty) {
+  await client.from(userBranchesTable).upsert(ubrows).select();
+  }
     } catch (e) {
       if (e is PostgrestException && e.code == 'PGRST205') {
         // remote user_branches not found; skip
@@ -267,16 +255,13 @@ class SyncService {
 
   /// Pull remote rows from Supabase and upsert into local DB
   Future<void> syncRemoteToLocal() async {
-  if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: start', name: 'SyncService');
+  // syncRemoteToLocal start
     // Users
     final usersTableRead = _tableName('SUPABASE_USERS_TABLE', 'users');
     try {
-      if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: fetching users from $usersTableRead', name: 'SyncService');
       final dynamic res = await client.from(usersTableRead).select();
-      if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users raw response=$res', name: 'SyncService');
       final dynamic data = (res is List) ? res : (res?.data);
       if (data is List) {
-        if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users fetched count=${data.length}', name: 'SyncService');
         for (final item in data) {
             try {
               final id = item['id'] as String?;
@@ -285,8 +270,7 @@ class SyncService {
               final role = item['role'] as String?;
               final nameVal = item['name'] as String?;
               final active = item['active'] as bool? ?? true;
-              AppLogger.d('SyncService.syncRemoteToLocal: raw user item=$item', name: 'SyncService');
-              AppLogger.d('SyncService.syncRemoteToLocal: mapped values id=$id email=$email name=$nameVal role=$role active=$active', name: 'SyncService');
+              
               if (id != null && email != null) {
                 final user = UsersCompanion(
                   id: d.Value(id),
@@ -297,18 +281,28 @@ class SyncService {
                   active: (item.containsKey('active') && item['active'] != null) ? d.Value(active) : d.Value.absent(),
                 );
                 await db.insertOrUpdateUser(user);
+                // If remote item contains branch, ensure mapping exists locally
+                try {
+                  final remoteBranch = item['branch'] as String?;
+                  if (remoteBranch != null) {
+                    final ub = UserBranchesCompanion(userId: d.Value(id), branchId: d.Value(remoteBranch));
+                    await db.insertOrUpdateUserBranch(ub);
+                  }
+                } catch (e) {
+                  // No action required for malformed branch mapping
+                }
               }
             } catch (e) {
-              AppLogger.d('SyncService.syncRemoteToLocal: skipping malformed user item: $e', name: 'SyncService');
+              // No action required for malformed user item
             }
         }
       } else {
-        if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users fetch returned non-list or empty', name: 'SyncService');
+        // users fetch returned non-list or empty
       }
     } catch (e) {
-      if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users fetch error: $e', name: 'SyncService');
+      // users fetch error
       if (e is PostgrestException && e.code == 'PGRST205') {
-        if (kDebugMode) developer.log('SyncService.syncRemoteToLocal: users table not found remotely (PGRST205)', name: 'SyncService');
+        // users table not found remotely (PGRST205)
       }
     }
 
@@ -416,6 +410,6 @@ class SyncService {
         // ignored
       }
     }
-    AppLogger.d('SyncService.syncRemoteToLocal: finished', name: 'SyncService');
+    // syncRemoteToLocal finished
   }
 }

@@ -31,13 +31,17 @@ class _AppDrawer extends StatelessWidget {
           children: [
             DrawerHeader(
               decoration: BoxDecoration(color: Theme.of(context).primaryColor),
-              child: FutureBuilder<String?>(
-                future: sl.get<LoginRepository>().getCurrentUserEmail(),
+              child: FutureBuilder<Map<String, String>?>(
+                future: sl.get<LoginRepository>().getCurrentUserInfo(),
                 builder: (context, snapshot) {
-                  final email = snapshot.data;
+                  final info = snapshot.data;
+                  final name = info?['name'];
+                  final email = info?['email'];
+                  final role = info?['role'];
                   String initials = '';
-                  if (email != null && email.isNotEmpty) {
-                    final parts = email.split('@').first.split(RegExp(r'[\.\-_]'));
+                  final initialsSource = (name != null && name.isNotEmpty) ? name : (email ?? '');
+                  if (initialsSource.isNotEmpty) {
+                    final parts = initialsSource.split(RegExp(r'[\.\-_\s]'));
                     initials = parts.map((p) => p.isNotEmpty ? p[0].toUpperCase() : '').join();
                     if (initials.length > 2) initials = initials.substring(0, 2);
                   }
@@ -51,9 +55,9 @@ class _AppDrawer extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(email ?? 'Invitado', style: const TextStyle(color: Colors.white, fontSize: 16)),
+                            Text(name != null && name.isNotEmpty ? name : (email ?? 'Invitado'), style: const TextStyle(color: Colors.white, fontSize: 16)),
                             const SizedBox(height: 4),
-                            Text('Ver perfil', style: TextStyle(color: Colors.white.withAlpha((0.9 * 255).toInt()), fontSize: 12)),
+                            Text(role != null && role.isNotEmpty ? role : 'Ver perfil', style: TextStyle(color: Colors.white.withAlpha((0.9 * 255).toInt()), fontSize: 12)),
                           ],
                         ),
                       ),

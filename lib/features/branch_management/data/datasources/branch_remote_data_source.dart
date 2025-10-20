@@ -1,6 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 import '../../domain/entities/branch.dart' as domain;
 
 abstract class BranchRemoteDataSource {
@@ -19,14 +18,9 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
 
   @override
   Future<Map<String, dynamic>?> createBranch(domain.Branch branch) async {
-    if (kDebugMode) {
-      developer.log('BranchRemoteDataSource.createBranch: payload={id: ${branch.id}, name: ${branch.name}, address: ${branch.address}, city: ${branch.city}, is_active: ${branch.isActive}}', name: 'BranchRemoteDataSource');
-    }
+    // createBranch payload removed
     // Log current authenticated user to detect RLS/permission issues
-    try {
-      final cur = client.auth.currentUser;
-      if (kDebugMode) developer.log('BranchRemoteDataSource.createBranch: currentUser id=${cur?.id} email=${cur?.email}', name: 'BranchRemoteDataSource');
-    } catch (_) {}
+    // current user info removed
     final table = _tableName();
     try {
       final res = await client.from(table).insert({
@@ -38,7 +32,7 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
         'created_at': branch.createdAt?.toIso8601String(),
         'updated_at': branch.updatedAt?.toIso8601String(),
       }).select();
-      if (kDebugMode) developer.log('BranchRemoteDataSource.createBranch: response=$res', name: 'BranchRemoteDataSource');
+  // response handling
       // res is usually a List with a single inserted row
       dynamic data;
       try {
@@ -51,11 +45,10 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
       } catch (_) {
         data = null;
       }
-      if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
+  if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
       // If update returned no rows, try to fetch the row directly and return it
       try {
         final check = await client.from(table).select('id,name,address,city,is_active,created_at,updated_at').eq('id', branch.id.toString());
-        if (kDebugMode) developer.log('BranchRemoteDataSource.updateBranch: follow-up select for id=${branch.id} returned=$check', name: 'BranchRemoteDataSource');
         try {
           if ((check as dynamic).length != null && (check as dynamic).length > 0) {
             final row = (check as dynamic)[0];
@@ -64,18 +57,11 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
           }
         } catch (_) {}
       } catch (e) {
-        if (kDebugMode) developer.log('BranchRemoteDataSource.updateBranch: follow-up select failed: $e', name: 'BranchRemoteDataSource');
+        // follow-up select failed
       }
       return null;
-    } catch (e, st) {
-      if (kDebugMode) {
-        developer.log('BranchRemoteDataSource.createBranch: attempted table=$table', name: 'BranchRemoteDataSource');
-        developer.log('BranchRemoteDataSource.createBranch: exception=$e', name: 'BranchRemoteDataSource');
-        developer.log('BranchRemoteDataSource.createBranch: stack=$st', name: 'BranchRemoteDataSource');
-        if (e is PostgrestException) {
-          developer.log('BranchRemoteDataSource.createBranch: postgrest.code=${e.code} message=${e.message} details=${e.details} hint=${e.hint}', name: 'BranchRemoteDataSource');
-        }
-      }
+    } catch (e) {
+      // exception in createBranch removed
       rethrow;
     }
   }
@@ -106,13 +92,8 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
   @override
   Future<Map<String, dynamic>?> updateBranch(domain.Branch branch) async {
     final table = _tableName();
-    if (kDebugMode) {
-      developer.log('BranchRemoteDataSource.updateBranch: payload={id: ${branch.id}, name: ${branch.name}, address: ${branch.address}, city: ${branch.city}, is_active: ${branch.isActive}}', name: 'BranchRemoteDataSource');
-    }
-    try {
-      final cur = client.auth.currentUser;
-      if (kDebugMode) developer.log('BranchRemoteDataSource.updateBranch: currentUser id=${cur?.id} email=${cur?.email}', name: 'BranchRemoteDataSource');
-    } catch (_) {}
+    // updateBranch payload removed
+    // current user info removed
     try {
       final res = await client.from(table).update({
         'name': branch.name,
@@ -121,7 +102,7 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
         'is_active': branch.isActive,
         'updated_at': branch.updatedAt?.toIso8601String(),
       }).eq('id', branch.id.toString()).select('id,name,address,city,is_active,created_at,updated_at');
-      if (kDebugMode) developer.log('BranchRemoteDataSource.updateBranch: response=$res', name: 'BranchRemoteDataSource');
+  // response handling
       dynamic data;
       try {
         if ((res as dynamic).length != null && (res as dynamic).length > 0) {
@@ -134,15 +115,8 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
       }
       if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
       return null;
-    } catch (e, st) {
-      if (kDebugMode) {
-        developer.log('BranchRemoteDataSource.updateBranch: attempted table=$table', name: 'BranchRemoteDataSource');
-        developer.log('BranchRemoteDataSource.updateBranch: exception=$e', name: 'BranchRemoteDataSource');
-        developer.log('BranchRemoteDataSource.updateBranch: stack=$st', name: 'BranchRemoteDataSource');
-        if (e is PostgrestException) {
-          developer.log('BranchRemoteDataSource.updateBranch: postgrest.code=${e.code} message=${e.message} details=${e.details} hint=${e.hint}', name: 'BranchRemoteDataSource');
-        }
-      }
+    } catch (e) {
+      // exception in updateBranch removed
       rethrow;
     }
   }

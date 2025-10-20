@@ -65,10 +65,7 @@ class _RoleListScreenState extends State<RoleListScreen> {
                       activeColor: Colors.green,
                       inactiveThumbColor: Colors.grey,
                       onChanged: (val) {
-                        // log toggle action
-                        // Use dart:developer.log for structured logs during debug
-                        // Note: keep lightweight in UI
-                        // create a new Role with toggled isActive and dispatch update
+                        // toggle role isActive and dispatch update
                         final updated = domain.Role(
                           id: r.id,
                           name: r.name,
@@ -78,9 +75,7 @@ class _RoleListScreenState extends State<RoleListScreen> {
                           createdAt: r.createdAt,
                           updatedAt: r.updatedAt,
                         );
-                        // developer.log is used in other places; import not needed here since file-level import absent
-                        // but to avoid extra imports we will call through context debugPrint as well
-                        // call bloc and log
+                        // call bloc and debugPrint a short message
                         debugPrint('RoleListScreen: toggled role ${r.id} -> isActive=$val');
                         context.read<RoleBloc>().add(UpdateRoleEvent(updated));
                       },

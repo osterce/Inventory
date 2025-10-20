@@ -6,12 +6,16 @@ abstract class LoginLocalDataSource {
   Future<void> cacheToken(String userId, String accessToken);
   Future<String?> getCachedToken();
   Future<void> clearToken();
+  Future<void> cacheCurrentUserId(String userId);
+  Future<String?> getCachedUserId();
+  Future<void> clearCachedUserId();
 }
 
 class LoginLocalDataSourceImpl implements LoginLocalDataSource {
   final AppDatabase db;
   final FlutterSecureStorage secureStorage;
   static const _tokenKey = 'auth_access_token';
+  static const _userIdKey = 'auth_user_id';
 
   LoginLocalDataSourceImpl(this.db, this.secureStorage);
 
@@ -22,6 +26,12 @@ class LoginLocalDataSourceImpl implements LoginLocalDataSource {
     } catch (e) {
       // fallback to app database
       await db.insertOrUpdateToken(_tokenKey, accessToken);
+    }
+    // Also persist the user id for quick lookup of current user
+    try {
+      await secureStorage.write(key: _userIdKey, value: userId);
+    } catch (e) {
+      await db.insertOrUpdateToken(_userIdKey, userId);
     }
   }
 
@@ -37,6 +47,33 @@ class LoginLocalDataSourceImpl implements LoginLocalDataSource {
     // Fallback to DB
     final dbToken = await db.getToken(_tokenKey);
   return dbToken;
+  }
+
+  @override
+  Future<void> cacheCurrentUserId(String userId) async {
+    try {
+      await secureStorage.write(key: _userIdKey, value: userId);
+    } catch (e) {
+      await db.insertOrUpdateToken(_userIdKey, userId);
+    }
+  }
+
+  @override
+  Future<String?> getCachedUserId() async {
+    try {
+      final v = await secureStorage.read(key: _userIdKey);
+      if (v != null) return v;
+    } catch (_) {}
+    return await db.getToken(_userIdKey);
+  }
+
+  @override
+  Future<void> clearCachedUserId() async {
+    try {
+      await secureStorage.delete(key: _userIdKey);
+    } catch (e) {
+      await db.clearToken(_userIdKey);
+    }
   }
 
   @override

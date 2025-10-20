@@ -63,6 +63,10 @@ class AppDatabase extends _$AppDatabase {
     return await (select(users)..where((u) => u.email.equals(email))).getSingleOrNull();
   }
 
+  Future<User?> getUserById(String id) async {
+    return await (select(users)..where((u) => u.id.equals(id))).getSingleOrNull();
+  }
+
   // Branches DAO (generated type is 'Branche')
   Future<List<Branche>> getAllBranches() => select(branches).get();
   Stream<List<Branche>> watchAllBranches() => select(branches).watch();
@@ -81,6 +85,10 @@ class AppDatabase extends _$AppDatabase {
   Future<void> insertRole(Insertable<Role> role) => into(roles).insert(role);
   Future<void> insertOrUpdateRole(Insertable<Role> role) async {
     await into(roles).insertOnConflictUpdate(role);
+  }
+
+  Future<Role?> getRoleById(String id) async {
+    return await (select(roles)..where((r) => r.id.equals(id))).getSingleOrNull();
   }
 
   // UserBranches DAO (generated data class is UserBranche)

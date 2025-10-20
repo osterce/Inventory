@@ -1,8 +1,7 @@
 // Clean single implementation of RoleRemoteDataSource
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/entities/role.dart' as domain;
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 
 /// Remote datasource for Roles using Supabase/PostgREST.
 /// This is a single, clean implementation. It normalizes responses from
@@ -34,7 +33,7 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
 
   @override
   Future<void> createRole(domain.Role role) async {
-    if (kDebugMode) developer.log('RoleRemoteDataSource.createRole id=${role.id}');
+    // createRole invoked
     try {
       final resp = await client.from(tableName).insert({
         'id': role.id,
@@ -46,23 +45,18 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
         'updated_at': role.updatedAt?.toIso8601String(),
       }).select();
 
-      if (kDebugMode) developer.log('RoleRemoteDataSource.createRole: resp=$resp');
-      final data = _coerceToList(resp);
-      if (kDebugMode) developer.log('RoleRemoteDataSource.createRole: resp.data=$data');
-    } catch (e, st) {
-      if (kDebugMode) developer.log('RoleRemoteDataSource.createRole: exception $e', error: e, stackTrace: st);
+      _coerceToList(resp);
+    } catch (e) {
       rethrow;
     }
   }
 
   @override
   Future<void> deleteRole(String id) async {
-    if (kDebugMode) developer.log('RoleRemoteDataSource.deleteRole id=$id');
+    // deleteRole invoked
     try {
-      final resp = await client.from(tableName).delete().eq('id', id).select();
-      if (kDebugMode) developer.log('RoleRemoteDataSource.deleteRole: resp=$resp');
-    } catch (e, st) {
-      if (kDebugMode) developer.log('RoleRemoteDataSource.deleteRole: exception $e', error: e, stackTrace: st);
+      await client.from(tableName).delete().eq('id', id).select();
+    } catch (e) {
       rethrow;
     }
   }
@@ -71,7 +65,7 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
   Future<List<domain.Role>> getRoles() async {
     try {
       final resp = await client.from(tableName).select();
-      if (kDebugMode) developer.log('RoleRemoteDataSource.getRoles: resp=$resp');
+      // getRoles response processed
       final data = _coerceToList(resp);
       return data.map((d) => domain.Role(
         id: d['id'] as String,
@@ -82,8 +76,7 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
         createdAt: d['created_at'] != null ? DateTime.tryParse(d['created_at']) : null,
         updatedAt: d['updated_at'] != null ? DateTime.tryParse(d['updated_at']) : null,
       )).toList();
-    } catch (e, st) {
-      if (kDebugMode) developer.log('RoleRemoteDataSource.getRoles: exception $e', error: e, stackTrace: st);
+    } catch (e) {
       return [];
     }
   }
@@ -92,7 +85,7 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
   Future<domain.Role?> getRoleById(String id) async {
     try {
       final resp = await client.from(tableName).select().eq('id', id);
-      if (kDebugMode) developer.log('RoleRemoteDataSource.getRoleById: resp=$resp');
+      // getRoleById response processed
       final data = _coerceToList(resp);
       if (data.isEmpty) return null;
       final d = data.first;
@@ -105,26 +98,24 @@ class RoleRemoteDataSourceImpl implements RoleRemoteDataSource {
         createdAt: d['created_at'] != null ? DateTime.tryParse(d['created_at']) : null,
         updatedAt: d['updated_at'] != null ? DateTime.tryParse(d['updated_at']) : null,
       );
-    } catch (e, st) {
-      if (kDebugMode) developer.log('RoleRemoteDataSource.getRoleById: exception $e', error: e, stackTrace: st);
+    } catch (e) {
       return null;
     }
   }
 
   @override
   Future<void> updateRole(domain.Role role) async {
-    if (kDebugMode) developer.log('RoleRemoteDataSource.updateRole id=${role.id} isActive=${role.isActive}');
+    // updateRole invoked
     try {
-      final resp = await client.from(tableName).update({
+  await client.from(tableName).update({
         'name': role.name,
         'description': role.description,
         'permissions': role.permissions,
         'is_active': role.isActive,
         'updated_at': DateTime.now().toIso8601String(),
       }).eq('id', role.id).select();
-      if (kDebugMode) developer.log('RoleRemoteDataSource.updateRole: resp=$resp');
-    } catch (e, st) {
-      if (kDebugMode) developer.log('RoleRemoteDataSource.updateRole: exception $e', error: e, stackTrace: st);
+      // updateRole response processed
+    } catch (e) {
       rethrow;
     }
   }

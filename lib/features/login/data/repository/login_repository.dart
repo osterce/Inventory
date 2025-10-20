@@ -20,6 +20,7 @@ abstract class LoginRepository {
   Future<LoginResult> register(String email, String password);
   Future<void> logout();
   Future<String?> getCurrentUserEmail();
+  Future<Map<String, String>?> getCurrentUserInfo();
 }
 
 class LoginRepositoryImpl implements LoginRepository {
@@ -40,14 +41,8 @@ class LoginRepositoryImpl implements LoginRepository {
     // If device reports no connectivity, try local auth first
     try {
   final dynamic connRaw = await connectivity.checkConnectivity();
-      final bool noNetwork;
-      if (connRaw is ConnectivityResult) {
-        noNetwork = connRaw == ConnectivityResult.none;
-      } else if (connRaw is List<ConnectivityResult>) {
-        noNetwork = connRaw.contains(ConnectivityResult.none) || connRaw.isEmpty;
-      } else {
-        noNetwork = false;
-      }
+      final connStr = connRaw.toString().toLowerCase();
+      final bool noNetwork = connStr.contains('none');
   // connectivity interpreted
       if (noNetwork) {
         // connectivity plugin reports no network. Double-check with a quick DNS lookup (non-web).
@@ -90,6 +85,10 @@ class LoginRepositoryImpl implements LoginRepository {
       if (userId != null && accessToken != null) {
         try {
           await local.cacheToken(userId, accessToken);
+          // Also explicitly cache the current user id for selection
+          try {
+            await local.cacheCurrentUserId(userId);
+          } catch (_) {}
         } catch (e) {
           // Non-fatal: failed to cache token (silenced). Intentionally ignored.
         }
@@ -97,21 +96,19 @@ class LoginRepositoryImpl implements LoginRepository {
         // After successful online login, trigger a two-way sync: push pending profiles, local -> remote, then remote -> local
         try {
           final sync = sl.get<SyncService>();
-          // Ensure pending profiles get pushed using the active session
-          
           await sync.pushPendingUserProfiles();
-          
           await sync.syncLocalToRemote();
-          
           await sync.syncRemoteToLocal();
-        } catch (_) {}
+        } catch (e) {
+          // Sync failed after login; non-fatal — keep user signed in and retry later
+          // Intentionally swallowing error to avoid breaking login flow.
+        }
         return LoginResult(success: true, mode: AuthMode.online);
       }
   // session missing userId or accessToken
   return LoginResult(success: false, message: 'Session missing userId or accessToken');
     } catch (e) {
       // remote signIn error
-      // error during remote.signIn (silenced)
       // Remote sign-in failed (possibly network). Attempt local auth as fallback.
       try {
         // attempting local auth fallback
@@ -119,7 +116,6 @@ class LoginRepositoryImpl implements LoginRepository {
         if (localOk) return LoginResult(success: true, mode: AuthMode.offline);
       } catch (e2) {
         // local auth fallback error
-        // local auth fallback failed (silenced)
       }
       return LoginResult(success: false, message: e.toString());
     }
@@ -209,6 +205,41 @@ class LoginRepositoryImpl implements LoginRepository {
       if (users.isEmpty) return null;
   final email = users.first.email;
   return email.trim().toLowerCase();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Map<String, String>?> getCurrentUserInfo() async {
+    try {
+      // Prefer selecting the current user by cached user id (if present)
+      final cid = await local.getCachedUserId();
+      if (cid != null) {
+        final byId = await db.getUserById(cid);
+        if (byId != null) {
+          final email = byId.email.trim().toLowerCase();
+          final name = byId.name?.trim() ?? '';
+          String roleName = '';
+          if (byId.role != null && byId.role!.isNotEmpty) {
+            final r = await db.getRoleById(byId.role!);
+            roleName = r?.name ?? byId.role!;
+          }
+          return {'email': email, 'role': roleName, 'name': name};
+        }
+      }
+
+  final users = await db.getAllUsers();
+      if (users.isEmpty) return null;
+      final user = users.first;
+      final email = user.email.trim().toLowerCase();
+      final name = user.name?.trim() ?? '';
+      String roleName = '';
+      if (user.role != null && user.role!.isNotEmpty) {
+        final r = await db.getRoleById(user.role!);
+        roleName = r?.name ?? user.role!;
+      }
+      return {'email': email, 'role': roleName, 'name': name};
     } catch (e) {
       return null;
     }

@@ -1,6 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 
 import '../../domain/use_cases/register_user.dart';
 
@@ -30,11 +29,11 @@ class RegisterBloc extends Bloc<RegisterEvent, RegisterState> {
 
   Future<void> _onRegisterSubmitted(RegisterSubmitted event, Emitter<RegisterState> emit) async {
     emit(RegisterLoading());
-    if (kDebugMode) developer.log('RegisterSubmitted received: ${event.email}', name: 'RegisterBloc');
+  // register submitted
     try {
       final result = await registerUser(event.email, event.password);
       if (emit.isDone) return;
-      if (kDebugMode) developer.log('Register usecase result: success=${result.success}', name: 'RegisterBloc');
+  // register usecase result processed
       if (result.success) {
         emit(RegisterSuccess());
       } else {

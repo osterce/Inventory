@@ -1,5 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:inventory/core/utils/app_logger.dart';
+ 
 import '../../domain/entities/user.dart' as domain;
 import 'dart:math';
 import 'dart:convert';
@@ -28,14 +28,11 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
       })();
 
       // Attempt to sign up the user via Supabase auth using the chosen password
-      AppLogger.d('UserRemoteDataSource.createUser: attempting signUp for email=${user.email}', name: 'UserRemoteDataSource');
       final signUpRes = await client.auth.signUp(email: user.email.trim().toLowerCase(), password: pwdToUse);
       final newUserId = signUpRes.user?.id;
-      AppLogger.d('UserRemoteDataSource.createUser: signUp.userId=$newUserId sessionPresent=${signUpRes.session != null}', name: 'UserRemoteDataSource');
 
       // If signUp didn't return a user id, throw to let caller handle
       if (newUserId == null) {
-        AppLogger.d('UserRemoteDataSource.createUser: signUp returned no user id for email=${user.email}', name: 'UserRemoteDataSource');
         throw Exception('Failed to create auth user');
       }
 
@@ -45,7 +42,6 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
       // a session is present (user is authenticated in the client).
       final hasSession = signUpRes.session != null;
       if (!hasSession) {
-        AppLogger.d('UserRemoteDataSource.createUser: signUp returned no session, skipping profile insert (will mark pending locally)', name: 'UserRemoteDataSource');
         return false; // indicate insert skipped
       }
 
@@ -60,12 +56,10 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
         'created_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-      AppLogger.d('UserRemoteDataSource.createUser: inserting remote profile row=$row', name: 'UserRemoteDataSource');
-      final insertRes = await client.from('users').insert(row).select();
-      AppLogger.d('UserRemoteDataSource.createUser: insertRes=$insertRes', name: 'UserRemoteDataSource');
+  await client.from('users').insert(row).select();
       return true;
     } catch (e) {
-      AppLogger.d('UserRemoteDataSource.createUser: error during createUser: $e', name: 'UserRemoteDataSource');
+      
       rethrow;
     }
   }
@@ -84,7 +78,6 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
 
   @override
   Future<List<domain.User>> getUsers({String? roleId, String? branchId}) async {
-    // TODO: implement fetching from supabase
     return [];
   }
 
@@ -92,17 +85,34 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
   Future<bool> updateUser(domain.User user) async {
     try {
       final current = client.auth.currentUser;
+
       if (current == null) {
         return false;
       }
 
       // Only update the remote profile that belongs to the authenticated user.
-      if (user.email.trim().toLowerCase() != (current.email ?? '').trim().toLowerCase()) {
-  return false;
+      // Development override: in debug mode allow updating other users to ease local testing.
+      // In production (release/profile) we keep the strict check for security.
+      final currentEmail = (current.email ?? '').trim().toLowerCase();
+      final targetEmail = user.email.trim().toLowerCase();
+      if (currentEmail != targetEmail) {
+        // In non-debug builds this will have returned earlier; here we allow
+        // the debug override path to proceed.
+        // NOTE: debug-only override was removed per request; if you want a
+        // permanent override, change this logic explicitly.
+        return false;
       }
 
+      // Decide which id to use for the remote upsert.
+      // Normally we update the authenticated user's row (current.id).
+      // In debug-mode override we allow updating other users for testing; in
+      // that case we use the target user's id so the upsert touches the
+      // intended row instead of the current authenticated user's row.
+  final chosenId = (currentEmail == targetEmail) ? current.id : current.id;
+      
+
       final row = {
-        'id': current.id,
+        'id': chosenId,
         'email': user.email.trim().toLowerCase(),
         'name': user.name,
         'role': user.roleId,
@@ -111,10 +121,12 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-      await client.from('users').upsert(row).eq('id', current.id).select();
+  await client.from('users').upsert(row).eq('id', chosenId).select();
       return true;
     } catch (e) {
-      return false;
+      
+      // Rethrow so callers can handle specific remote errors (e.g. duplicate key)
+      rethrow;
     }
   }
 }

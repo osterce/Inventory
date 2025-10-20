@@ -1,6 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 import '../../domain/entities/role.dart';
 import '../../domain/use_cases/create_role.dart';
 import '../../domain/use_cases/get_roles.dart';
@@ -41,7 +40,7 @@ class RoleBloc extends Bloc<RoleEvent, RoleState> {
   }
 
   Future<void> _onCreateRole(CreateRoleEvent event, Emitter<RoleState> emit) async {
-    if (kDebugMode) developer.log('CreateRoleEvent ${event.role.name}');
+  // CreateRoleEvent received
     emit(RoleLoading());
     final res = await createRole(event.role);
     if (emit.isDone) return;
@@ -49,15 +48,13 @@ class RoleBloc extends Bloc<RoleEvent, RoleState> {
   }
 
   Future<void> _onUpdateRole(UpdateRoleEvent event, Emitter<RoleState> emit) async {
-    if (kDebugMode) developer.log('RoleBloc: _onUpdateRole id=${event.role.id} isActive=${event.role.isActive}');
+  // _onUpdateRole
     emit(RoleLoading());
     final res = await updateRole(event.role);
     if (emit.isDone) return;
     res.fold((f) {
-      if (kDebugMode) developer.log('RoleBloc: update failed id=${event.role.id} msg=${(f as dynamic).message}');
       emit(RoleOperationFailure((f as dynamic).message));
     }, (_) {
-      if (kDebugMode) developer.log('RoleBloc: update succeeded id=${event.role.id}');
       emit(RoleOperationSuccess());
     });
   }

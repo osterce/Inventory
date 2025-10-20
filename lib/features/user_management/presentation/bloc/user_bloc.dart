@@ -1,6 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+ 
 import '../../../../core/error/failure.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/use_cases/create_user.dart';
@@ -61,47 +60,44 @@ class UserBloc extends Bloc<UserEvent, UserState> {
     emit(UserLoading());
     final res = await getUsers(roleId: event.roleId, branchId: event.branchId);
     if (emit.isDone) return;
-  res.fold((f) => emit(UserOperationFailure((f as dynamic).message)), (users) {
-    if (kDebugMode) developer.log('UserBloc: UsersLoaded with count=${users.length}', name: 'UserBloc');
+    res.fold((f) => emit(UserOperationFailure((f as dynamic).message)), (users) {
     emit(UsersLoaded(users));
   });
   }
 
   Future<void> _onCreateUser(CreateUserEvent event, Emitter<UserState> emit) async {
-    if (kDebugMode) developer.log('CreateUserEvent received: ${event.user.email}', name: 'UserBloc');
+    
     emit(UserLoading());
   final res = await createUser(event.user, password: event.password);
     if (emit.isDone) return;
     res.fold((f) {
       final msg = (f as dynamic).message;
-      if (kDebugMode) developer.log('CreateUser failed: $msg', name: 'UserBloc');
       emit(UserOperationFailure(msg));
     }, (_) {
-      if (kDebugMode) developer.log('CreateUser succeeded: ${event.user.email}', name: 'UserBloc');
       emit(UserOperationSuccess());
     });
   }
 
   Future<void> _onUpdateUser(UpdateUserEvent event, Emitter<UserState> emit) async {
-    if (kDebugMode) developer.log('UserBloc: UpdateUserEvent for id=${event.user.id} email=${event.user.email} active=${event.user.active}', name: 'UserBloc');
+    
     emit(UserLoading());
+    
     final res = await updateUser(event.user);
     if (emit.isDone) return;
     if (res.isLeft()) {
       final f = res.swap().getOrElse(() => Failure('Unknown'));
       final msg = (f as dynamic).message;
-      if (kDebugMode) developer.log('UserBloc: update failed for ${event.user.id}: $msg', name: 'UserBloc');
+      
       emit(UserOperationFailure(msg));
       return;
     }
-
-    if (kDebugMode) developer.log('UserBloc: update succeeded for ${event.user.id}', name: 'UserBloc');
+    
     emit(UserOperationSuccess());
     // reload list so UI shows updated values
     final r = await getUsers();
     if (emit.isDone) return;
     r.fold((f) => emit(UserOperationFailure((f as dynamic).message)), (users) {
-      if (kDebugMode) developer.log('UserBloc: UsersLoaded after update with count=${users.length}', name: 'UserBloc');
+  // users loaded after update
       emit(UsersLoaded(users));
     });
   }

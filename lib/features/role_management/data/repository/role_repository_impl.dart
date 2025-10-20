@@ -6,8 +6,7 @@ import '../datasources/role_remote_data_source.dart';
 import '../../domain/repositories/role_repository.dart';
 import '../../../../core/data/sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
-import 'package:flutter/foundation.dart';
+// logging removed
 
 class RoleRepositoryImpl implements RoleRepository {
   final RoleLocalDataSource local;
@@ -17,48 +16,44 @@ class RoleRepositoryImpl implements RoleRepository {
 
   RoleRepositoryImpl({required this.local, required this.remote, required this.syncService, required this.connectivity});
 
+  Future<bool> _checkOnline() async {
+    try {
+      final connRaw = await connectivity.checkConnectivity();
+      final connStr = connRaw.toString().toLowerCase();
+      if (connStr.contains('none')) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Future<Either<Failure, domain.Role>> createRole(domain.Role role) async {
     try {
-      if (kDebugMode) developer.log('RoleRepository.createRole start: ${role.name} id=${role.id}');
+  // createRole start
       await local.createRole(role);
-      if (kDebugMode) developer.log('RoleRepository.createRole: local create completed id=${role.id}');
+  // local create completed
       try {
-        final localRows = await local.getRoles();
-        domain.Role? found;
-        try {
-          found = localRows.firstWhere((r) => r.id == role.id);
-        } catch (_) {
-          found = null;
-        }
-        if (kDebugMode) developer.log('RoleRepository.createRole: local readback ${found != null ? 'found' : 'missing'} id=${role.id}');
+        await local.getRoles();
+        // local readback completed
       } catch (e) {
-        if (kDebugMode) developer.log('RoleRepository.createRole: local readback error $e');
+        // local readback error
       }
-      final dynamic connRaw = await connectivity.checkConnectivity();
-      final bool online;
-      if (connRaw is ConnectivityResult) {
-        online = connRaw != ConnectivityResult.none;
-      } else if (connRaw is List<ConnectivityResult>) {
-        online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-      } else {
-        online = true;
-      }
+      final bool online = await _checkOnline();
       if (online) {
         try {
-          if (kDebugMode) developer.log('RoleRepository.createRole: attempting remote create id=${role.id}');
+          // attempting remote create
           await remote.createRole(role);
-          if (kDebugMode) developer.log('RoleRepository.createRole: remote create succeeded id=${role.id}');
+          // remote create succeeded
           await syncService.syncLocalToRemote();
-          if (kDebugMode) developer.log('RoleRepository.createRole: syncLocalToRemote completed id=${role.id}');
+          // syncLocalToRemote completed
           try {
-            final remoteRow = await remote.getRoleById(role.id);
-            if (kDebugMode) developer.log('RoleRepository.createRole: remote readback ${remoteRow != null ? 'found' : 'missing'} id=${role.id}');
+            await remote.getRoleById(role.id);
           } catch (e) {
-            if (kDebugMode) developer.log('RoleRepository.createRole: remote readback error $e');
+            // remote readback error
           }
-        } catch (e, st) {
-          if (kDebugMode) developer.log('RoleRepository.createRole: remote create failed id=${role.id} error=$e', error: e, stackTrace: st);
+        } catch (e) {
+          // remote create failed
         }
       }
       return Right(role);
@@ -71,15 +66,7 @@ class RoleRepositoryImpl implements RoleRepository {
   Future<Either<Failure, void>> deleteRole(String id) async {
     try {
       await local.deleteRole(id);
-      final dynamic connRaw = await connectivity.checkConnectivity();
-      final bool online;
-      if (connRaw is ConnectivityResult) {
-        online = connRaw != ConnectivityResult.none;
-      } else if (connRaw is List<ConnectivityResult>) {
-        online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-      } else {
-        online = true;
-      }
+      final bool online = await _checkOnline();
       if (online) {
         try {
           await remote.deleteRole(id);
@@ -105,29 +92,19 @@ class RoleRepositoryImpl implements RoleRepository {
   @override
   Future<Either<Failure, domain.Role>> updateRole(domain.Role role) async {
     try {
-      if (kDebugMode) developer.log('RoleRepository.updateRole start id=${role.id} isActive=${role.isActive}');
-      await local.updateRole(role);
-      if (kDebugMode) developer.log('RoleRepository.updateRole: local update completed id=${role.id}');
-      final dynamic connRaw = await connectivity.checkConnectivity();
-      final bool online;
-      if (connRaw is ConnectivityResult) {
-        online = connRaw != ConnectivityResult.none;
-      } else if (connRaw is List<ConnectivityResult>) {
-        online = connRaw.isNotEmpty && !connRaw.contains(ConnectivityResult.none);
-      } else {
-        online = true;
-      }
+  // updateRole start
+  await local.updateRole(role);
+  // local update completed
+      final bool online = await _checkOnline();
       if (online) {
         try {
-          if (kDebugMode) developer.log('RoleRepository.updateRole: attempting remote update id=${role.id}');
+          // attempting remote update
           await remote.updateRole(role);
-          if (kDebugMode) developer.log('RoleRepository.updateRole: remote update succeeded id=${role.id}');
+          // remote update succeeded
           await syncService.syncLocalToRemote();
-          if (kDebugMode) developer.log('RoleRepository.updateRole: syncLocalToRemote completed id=${role.id}');
-        } catch (e, st) {
-          if (kDebugMode) {
-            developer.log('RoleRepository.updateRole: remote update failed id=${role.id} error=$e', error: e, stackTrace: st);
-          }
+          // syncLocalToRemote completed
+        } catch (e) {
+          // remote update failed
         }
       }
       return Right(role);
