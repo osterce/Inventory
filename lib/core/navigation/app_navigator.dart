@@ -26,8 +26,6 @@ import '../../features/product_management/presentation/bloc/product_bloc.dart';
 import '../../features/inventory_management/presentation/bloc/inventory_bloc.dart';
 import '../../features/inventory_management/presentation/screens/inventory_list_screen.dart';
 import '../../features/inventory_management/presentation/screens/inventory_form_screen.dart';
-import '../../features/employee_management/presentation/bloc/employees_bloc.dart';
-import '../../features/employee_management/presentation/screens/employees_list_screen.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -122,10 +120,7 @@ class AppNavigator extends StatelessWidget {
                 value: sl.get<InventoryBloc>(),
                 child: const InventoryListScreen(),
               ),
-          '/employees': (context) => BlocProvider<EmployeesBloc>.value(
-                value: sl.get<EmployeesBloc>(),
-                child: const EmployeesListScreen(),
-              ),
+          // '/employees' route removed (employee_management feature deleted)
         },
       ),
     );
