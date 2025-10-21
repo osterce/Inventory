@@ -54,11 +54,44 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
     try {
       final prodRes = await sl.get<GetProducts>().call();
       prodRes.fold((f) {}, (list) {
-        // products repo returns List<Product> (drift) or List<dynamic>
-        _products = List<Product>.from(list.map((e) => e));
-        if ((_selectedProductId == null || _selectedProductId!.isEmpty) && _products.isNotEmpty) {
-          _selectedProductId = _products.first.id;
-        }
+        // products repo may return List<Product> (drift) or List<Map>
+        try {
+          final parsed = <Product>[];
+          for (final e in list) {
+            if (e is Product) {
+              if (e.isActive) parsed.add(e);
+            } else if (e is Map) {
+              final id = e['id']?.toString() ?? '';
+              final name = e['name']?.toString() ?? '';
+              final description = e['description'] as String?;
+              final price = (e['price'] is num) ? (e['price'] as num).toDouble() : 0.0;
+              final sku = e['sku']?.toString();
+              final isActiveRaw = e['is_active'] ?? e['isActive'] ?? 0;
+              final bool isActive = isActiveRaw is bool
+                  ? isActiveRaw
+                  : (isActiveRaw is int
+                      ? isActiveRaw == 1
+                      : (isActiveRaw is String
+                          ? (isActiveRaw == '1' || isActiveRaw.toLowerCase() == 'true')
+                          : false));
+              if (!isActive) continue;
+              parsed.add(Product(
+                id: id,
+                name: name,
+                description: description,
+                price: price,
+                sku: sku,
+                isActive: isActive,
+                createdAt: null,
+                updatedAt: null,
+              ));
+            }
+          }
+          _products = parsed;
+          if ((_selectedProductId == null || _selectedProductId!.isEmpty) && _products.isNotEmpty) {
+            _selectedProductId = _products.first.id;
+          }
+        } catch (_) {}
       });
     } catch (_) {}
     try {
