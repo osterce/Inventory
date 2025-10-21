@@ -45,7 +45,8 @@ class WarehouseBranchDao {
     await db.transaction(() async {
       // Delete existing
       try {
-        await db.customStatement("DELETE FROM warehouse_branches WHERE warehouse_id = '"+warehouseId.replaceAll("'", "''")+"'");
+        final safeId = warehouseId.replaceAll("'", "''");
+        await db.customStatement("DELETE FROM warehouse_branches WHERE warehouse_id = '$safeId'");
       } catch (_) {}
 
       // Insert new

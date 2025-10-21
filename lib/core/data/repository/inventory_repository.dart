@@ -27,12 +27,25 @@ class InventoryRepositoryImpl implements InventoryRepository {
   Future<void> init() async {
     await local.init();
     await remote.init();
+    // Cleanup orphan inventory rows (created by previous buggy flows that inserted empty rows)
+    try {
+      final all = await local.getAllInventory();
+      for (final row in all) {
+        if (row.productId.isEmpty || row.warehouseId.isEmpty) {
+          try {
+            await local.deleteInventory(row.id);
+          } catch (_) {}
+        }
+      }
+    } catch (e) {
+      developer.log('inventory_repository: cleanup error $e', name: 'inventory_repository', error: e);
+    }
   }
 
   @override
   Future<Either<Failure, bool>> createInventory(InventoryData i) async {
     try {
-      developer.log('inventory:create - inserting local: ${i.id}', name: 'inventory_repository');
+  developer.log('inventory:create - inserting local: ${i.id}', name: 'inventory_repository');
       await local.insertOrUpdateInventory(i);
       final connRaw = await (connectivity?.checkConnectivity() ?? Future.value(null));
       final connStr = connRaw?.toString().toLowerCase() ?? 'none';
@@ -77,10 +90,22 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<Either<Failure, bool>> deleteInventory(String id) async {
     try {
-      await local.insertOrUpdateInventory(InventoryData(id: id, productId: '', warehouseId: '', quantity: 0));
+      developer.log('inventory_repository: delete start id=$id', name: 'inventory_repository');
+      // Delete locally first
+      try {
+        await local.deleteInventory(id);
+        developer.log('inventory_repository: local delete succeeded id=$id', name: 'inventory_repository');
+      } catch (e, st) {
+        developer.log('inventory_repository: local delete failed id=$id error=$e', name: 'inventory_repository', error: e, stackTrace: st);
+        // proceed to try remote delete as fallback
+      }
+      // Then try remote delete
       try {
         await remote.deleteInventory(id);
-      } catch (_) {}
+        developer.log('inventory_repository: remote delete requested id=$id', name: 'inventory_repository');
+      } catch (e, st) {
+        developer.log('inventory_repository: remote delete failed id=$id error=$e', name: 'inventory_repository', error: e, stackTrace: st);
+      }
       return Right(true);
     } catch (e) {
       return Left(Failure(e.toString()));

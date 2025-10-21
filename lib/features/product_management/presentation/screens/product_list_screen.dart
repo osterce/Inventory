@@ -92,7 +92,6 @@ class _ProductListScreenState extends State<ProductListScreen> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final p = filtered[i];
-                      final id = (p is Map) ? (p['id'] ?? '') : (p?.id ?? '');
                       final name = (p is Map) ? (p['name'] ?? '') : (p?.name ?? '');
                       final sku = (p is Map) ? (p['sku'] ?? '') : (p?.sku ?? '');
                       final price = (p is Map) ? (p['price'] ?? '') : (p?.price ?? '');

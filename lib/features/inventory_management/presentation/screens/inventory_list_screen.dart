@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:developer' as developer;
 import 'package:inventory/di.dart';
 import '../../../product_management/domain/use_cases/get_products.dart';
 import '../../../../core/data/local/app_database.dart' show Product;
@@ -8,7 +9,7 @@ import '../../../warehouse_management/domain/entities/warehouse.dart';
 import '../../presentation/bloc/inventory_bloc.dart';
 
 class InventoryListScreen extends StatefulWidget {
-  const InventoryListScreen({Key? key}) : super(key: key);
+  const InventoryListScreen({super.key});
 
   @override
   State<InventoryListScreen> createState() => _InventoryListScreenState();
@@ -90,8 +91,25 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: BlocBuilder<InventoryBloc, InventoryState>(
-        builder: (context, state) {
+      body: BlocListener<InventoryBloc, InventoryState>(
+        listener: (context, state) {
+          // Log state transitions relevant to deletion for easier debugging
+          if (state is InventoryLoading) {
+            developer.log('Inventory: loading...', name: 'inventory');
+          } else if (state is InventoryOperationFailure) {
+            developer.log('Inventory: operation failure - ${state.message}', name: 'inventory', level: 900);
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${state.message}')));
+          } else if (state is InventoryLoaded) {
+            developer.log('Inventory: loaded ${state.items.length} items', name: 'inventory');
+          } else if (state is InventoryOperationSuccess) {
+            developer.log('Inventory: operation success', name: 'inventory');
+            // Refresh list and show confirmation
+            context.read<InventoryBloc>().add(LoadInventory());
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Item eliminado')));
+          }
+        },
+        child: BlocBuilder<InventoryBloc, InventoryState>(
+          builder: (context, state) {
           if (state is InventoryLoading) return const Center(child: CircularProgressIndicator());
           if (state is InventoryOperationFailure) return Center(child: Text('Error: ${state.message}'));
           if (state is InventoryLoaded) {
@@ -189,6 +207,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, idx) {
                       final it = filtered[idx];
+                      // item raw logging removed to reduce console noise
                       final id = _extractField(it, ['id', 'inventoryId', 'id']);
                       final productId = _extractField(it, ['product_id', 'productId', 'productId']);
                       final qtyRaw = _extractField(it, ['quantity', 'qty', 'quantity']);
@@ -214,15 +233,31 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                           ),
                           onTap: () async {
                             final bloc = context.read<InventoryBloc>();
-                            final res = await Navigator.of(context).pushNamed('/inventory/edit', arguments: it);
+                            final navigator = Navigator.of(context);
+                            final res = await navigator.pushNamed('/inventory/edit', arguments: it);
                             if (!mounted) return;
                             if (res == true) bloc.add(LoadInventory());
                           },
                           trailing: IconButton(
                             icon: const Icon(Icons.delete_outline),
-                            onPressed: () {
+                            onPressed: () async {
                               final idStr = id.toString();
-                              context.read<InventoryBloc>().add(DeleteInventoryEvent(idStr));
+                              final bloc = context.read<InventoryBloc>();
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Text('Confirmar'),
+                                  content: const Text('¿Deseas eliminar este item?'),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+                                    TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Aceptar')),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true) {
+                                developer.log('Attempting to delete inventory id=$idStr', name: 'inventory', level: 800);
+                                bloc.add(DeleteInventoryEvent(idStr));
+                              }
                             },
                           ),
                         ),
@@ -236,11 +271,13 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
 
           return const Center(child: Text('Sin datos'));
         },
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final bloc = context.read<InventoryBloc>();
-          final res = await Navigator.of(context).pushNamed('/inventory/new');
+          final navigator = Navigator.of(context);
+          final res = await navigator.pushNamed('/inventory/new');
           if (!mounted) return;
           if (res == true) bloc.add(LoadInventory());
         },

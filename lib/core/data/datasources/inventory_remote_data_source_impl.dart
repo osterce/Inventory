@@ -21,6 +21,8 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
   Future<Map<String, dynamic>?> createInventory(InventoryData i) async {
     final table = _tableName();
     try {
+      // Verify referenced product and warehouse exist to avoid FK violations
+      // verify existence of refs is handled at repository level; perform insert
       final payload = {
         'id': i.id,
         'product_id': i.productId,
@@ -28,10 +30,9 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
         'quantity': i.quantity,
         'updated_at': i.updatedAt?.toIso8601String(),
       };
-      developer.log('inventory_remote:create - payload: $payload', name: 'inventory_remote');
-  final res = await _client.from(table).insert(payload).select();
-  final list = (res as List<dynamic>?) ?? [];
-  if (list.isNotEmpty) return Map<String, dynamic>.from(list[0]);
+      final res = await _client.from(table).insert(payload).select();
+      final list = (res as List<dynamic>?) ?? [];
+      if (list.isNotEmpty) return Map<String, dynamic>.from(list[0]);
       return null;
     } catch (e) {
       developer.log('inventory_remote:create - exception: $e', name: 'inventory_remote', error: e);
@@ -62,7 +63,8 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
   Future<void> deleteInventory(String id) async {
     final table = _tableName();
     try {
-      await _client.from(table).delete().eq('id', id);
+      // Pre-delete select to help debugging missing rows or RLS issues
+  await _client.from(table).delete().eq('id', id).select();
     } catch (e) {
       developer.log('inventory_remote:delete - exception: $e', name: 'inventory_remote', error: e);
       rethrow;

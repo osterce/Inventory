@@ -17,7 +17,8 @@ class WarehouseListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    context.read<WarehouseBloc>().add(LoadWarehouses(branchId: branchId));
+  final bloc = context.read<WarehouseBloc>();
+  bloc.add(LoadWarehouses(branchId: branchId));
     return Scaffold(
       appBar: AppBar(title: const Text('Almacenes')),
       body: BlocBuilder<WarehouseBloc, WarehouseState>(builder: (context, state) {
@@ -41,7 +42,22 @@ class WarehouseListScreen extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.delete),
                     onPressed: () {
-                      context.read<WarehouseBloc>().add(DeleteWarehouseEvent(w.id));
+                      final confirmedFuture = showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Confirmar'),
+                          content: const Text('¿Deseas eliminar este almacén?'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+                            TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Aceptar')),
+                          ],
+                        ),
+                      );
+                      confirmedFuture.then((confirmed) {
+                        if (confirmed == true) {
+                          bloc.add(DeleteWarehouseEvent(w.id));
+                        }
+                      });
                     },
                   ),
                 ]),
@@ -175,6 +191,8 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
               onPressed: () async {
                 if (!_formKey.currentState!.validate()) return;
                 if (_selectedBranchIds.isEmpty) return; // require at least one
+                final navigator = Navigator.of(context);
+                final warehouseBloc = context.read<WarehouseBloc>();
                 final id = widget.warehouse?.id ?? DateTime.now().millisecondsSinceEpoch.toString();
                 final wh = Warehouse(id: id, name: _nameC.text, description: _descC.text, branchId: _selectedBranchId ?? (_selectedBranchIds.isNotEmpty ? _selectedBranchIds.first : ''));
                 // Debug: selected branch ids are saved via DAO (removed temporary print)
@@ -199,9 +217,9 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
                 // Ask the WarehouseBloc to reload so the previous list updates
                 // immediately when we return.
                 try {
-                  context.read<WarehouseBloc>().add(LoadWarehouses());
+                  warehouseBloc.add(LoadWarehouses());
                 } catch (_) {}
-                Navigator.pop(context);
+                navigator.pop();
               },
               child: const Text('Guardar'),
             )

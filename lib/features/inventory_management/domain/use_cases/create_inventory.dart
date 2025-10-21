@@ -8,6 +8,13 @@ class CreateInventory {
 
   Future<Either<Failure, bool>> call(dynamic i) async {
     await repository.init();
+    try {
+      final pid = (i is Map) ? (i['product_id'] ?? i['productId'] ?? '') : (i.productId ?? '');
+      final wid = (i is Map) ? (i['warehouse_id'] ?? i['warehouseId'] ?? '') : (i.warehouseId ?? '');
+      if (pid == null || pid.toString().isEmpty || wid == null || wid.toString().isEmpty) {
+        return Left(Failure('product_id and warehouse_id are required'));
+      }
+    } catch (_) {}
     return await repository.createInventory(i);
   }
 }

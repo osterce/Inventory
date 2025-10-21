@@ -54,6 +54,10 @@ class InventoryBloc extends Bloc<InventoryEvent, InventoryState> {
   Future<void> _onDelete(DeleteInventoryEvent event, Emitter<InventoryState> emit) async {
     emit(InventoryLoading());
     final res = await deleteInventory(event.id);
-    res.fold((f) => emit(InventoryOperationFailure((f as dynamic).message)), (_) => emit(InventoryOperationSuccess()));
+    res.fold((f) {
+      emit(InventoryOperationFailure((f as dynamic).message));
+    }, (_) {
+      emit(InventoryOperationSuccess());
+    });
   }
 }

@@ -2,6 +2,7 @@ import 'inventory_local_data_source.dart';
 import '../local/app_database.dart' show AppDatabase, InventoryData;
 import 'package:drift/drift.dart';
 import '../local/daos.dart';
+import 'dart:developer' as developer;
 
 class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
   final AppDatabase _db;
@@ -25,6 +26,11 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
   Future<void> insertOrUpdateInventory(Insertable<InventoryData> i) => _dao.insertOrUpdateInventory(i);
   @override
   Future<void> deleteInventory(String id) async {
-    await (_db.delete(_db.inventory)..where((t) => t.id.equals(id))).go();
+    try {
+  await (_db.delete(_db.inventory)..where((t) => t.id.equals(id))).go();
+    } catch (e, st) {
+      developer.log('InventoryLocal: delete exception id=$id error=$e', name: 'inventory_local', error: e, stackTrace: st);
+      rethrow;
+    }
   }
 }
