@@ -87,9 +87,24 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
               ));
             }
           }
-          _products = parsed;
-          if ((_selectedProductId == null || _selectedProductId!.isEmpty) && _products.isNotEmpty) {
-            _selectedProductId = _products.first.id;
+          // Deduplicate by id (preserve first occurrence) and ensure ids are strings
+          final seen = <String>{};
+          final unique = <Product>[];
+          for (final p in parsed) {
+            final pid = p.id.toString();
+            if (pid.isEmpty) continue;
+            if (seen.contains(pid)) continue;
+            seen.add(pid);
+            unique.add(p);
+          }
+          _products = unique;
+          // Ensure selected id exists in the items. If not, pick first or null.
+          if (_selectedProductId != null && _selectedProductId!.isNotEmpty) {
+            if (!seen.contains(_selectedProductId)) {
+              _selectedProductId = _products.isNotEmpty ? _products.first.id : null;
+            }
+          } else {
+            if (_products.isNotEmpty) _selectedProductId = _products.first.id;
           }
         } catch (_) {}
       });
