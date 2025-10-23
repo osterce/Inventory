@@ -32,55 +32,77 @@ class _SalesListScreenState extends State<SalesListScreen> {
       body: BlocBuilder<SalesBloc, SalesState>(builder: (context, state) {
         if (state is SalesLoading) return const Center(child: CircularProgressIndicator());
         if (state is SalesLoaded) {
-          final items = state.items;
-          if (items.isEmpty) return const Center(child: Text('No hay ventas registradas'));
-          return ListView.builder(
-            itemCount: items.length,
-            itemBuilder: (context, i) {
-              final s = items[i];
-              return ListTile(
-                title: Text('Venta ${s.id} - ${s.status}'),
-                subtitle: Text('Total: ${s.total.toStringAsFixed(2)} - Items: ${s.items.length}'),
-                onTap: () {
-                  final salesBloc = context.read<SalesBloc>();
-                  Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => BlocProvider<SalesBloc>.value(value: salesBloc, child: SaleDetailScreen(s.id))));
-                },
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete),
-                  onPressed: () async {
-                    final bloc = context.read<SalesBloc>();
-                    final messenger = ScaffoldMessenger.of(context);
-                    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(title: const Text('Confirmar'), content: const Text('¿Eliminar venta?'), actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Eliminar'))]));
-                    if (ok == true) {
-                      bloc.add(DeleteSaleEvent(s.id));
-                      messenger.showSnackBar(const SnackBar(content: Text('Eliminando...')));
-                      // refresh
-                      bloc.add(LoadSales());
-                    }
-                  },
-                ),
-              );
-            },
-          );
+          // Top action buttons: Nueva venta and Reporte de ventas
+
+          // Only show the two action cards on this screen, anchored at the top
+          return LayoutBuilder(builder: (context, constraints) {
+            final theme = Theme.of(context);
+            final cs = theme.colorScheme;
+            final cardWidth = constraints.maxWidth < 420 ? constraints.maxWidth * 0.9 : 360.0;
+            return SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  const SizedBox(height: 8),
+                  // Nueva venta card
+                  Card(
+                    color: cs.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 4,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        final salesBloc = context.read<SalesBloc>();
+                        final branchBloc = context.read<BranchBloc>();
+                        final warehouseBloc = context.read<WarehouseBloc>();
+                        final productBloc = context.read<ProductBloc>();
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => MultiBlocProvider(providers: [BlocProvider<SalesBloc>.value(value: salesBloc), BlocProvider<BranchBloc>.value(value: branchBloc), BlocProvider<WarehouseBloc>.value(value: warehouseBloc), BlocProvider<ProductBloc>.value(value: productBloc)], child: const SaleFormScreen())));
+                        try { salesBloc.add(LoadSales()); } catch (_) {}
+                      },
+                      child: SizedBox(
+                        width: cardWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.add_shopping_cart, size: 44, color: cs.onPrimary),
+                            const SizedBox(height: 12),
+                            Text('Nueva venta', style: theme.textTheme.titleMedium?.copyWith(color: cs.onPrimary, fontWeight: FontWeight.w600)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  // Detalle de ventas card
+                  Card(
+                    color: cs.secondary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 4,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(context).pushNamed('/sales/report'),
+                      child: SizedBox(
+                        width: cardWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.receipt_long, size: 44, color: cs.onSecondary),
+                            const SizedBox(height: 12),
+                            Text('Detalle de ventas', style: theme.textTheme.titleMedium?.copyWith(color: cs.onSecondary, fontWeight: FontWeight.w600)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ]),
+              ),
+            );
+          });
         }
         if (state is SalesOperationFailure) return Center(child: Text('Error: ${state.message}'));
         return const SizedBox.shrink();
       }),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final salesBloc = context.read<SalesBloc>();
-          final branchBloc = context.read<BranchBloc>();
-          final warehouseBloc = context.read<WarehouseBloc>();
-          final productBloc = context.read<ProductBloc>();
-          // Await the pushed route so we can refresh when the sale flow completes
-          await Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => MultiBlocProvider(providers: [BlocProvider<SalesBloc>.value(value: salesBloc), BlocProvider<BranchBloc>.value(value: branchBloc), BlocProvider<WarehouseBloc>.value(value: warehouseBloc), BlocProvider<ProductBloc>.value(value: productBloc)], child: const SaleFormScreen())));
-          // After returning, trigger a reload to ensure the list reflects any new sale
-          try {
-            salesBloc.add(LoadSales());
-          } catch (_) {}
-        },
-        child: const Icon(Icons.add),
-      ),
     );
   }
 }
@@ -131,7 +153,7 @@ class SaleDetailScreen extends StatelessWidget {
     final db = sl.get<AppDatabase>();
     final Map<String, String> result = {};
     try {
-      final ids = sale.items.map((it) => it.productId).where((id) => id.isNotEmpty).toSet().toList();
+  final ids = sale.items.map((it) => it.productId).where((id) => id.isNotEmpty).toSet();
       if (ids.isEmpty) return result;
       // Build a safe quoted list for SQL IN clause
       final quoted = ids.map((id) => "'${id.replaceAll("'", "''")}'").join(',');
@@ -233,7 +255,7 @@ class SaleDetailScreen extends StatelessWidget {
                     formatted = parsed.toLocal().toString();
                   }
                 }
-                return Text('Fecha: ${formatted}');
+                return Text('Fecha: $formatted');
               }),
               const SizedBox(height: 12),
               const Text('Items:'),
@@ -241,7 +263,7 @@ class SaleDetailScreen extends StatelessWidget {
               ...s.items.map((it) {
                 final pname = pmap[it.productId] ?? it.productId;
                 return ListTile(title: Text(pname), subtitle: Text('Cantidad: ${it.quantity}  Precio: ${it.price}'));
-              }).toList(),
+              }),
               const SizedBox(height: 12),
               Text('Total: ${s.total.toStringAsFixed(2)}'),
             ]);

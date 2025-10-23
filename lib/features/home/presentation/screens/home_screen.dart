@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 // DI and services
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
 import 'package:inventory/features/login/presentation/bloc/auth_bloc.dart';
 import '../../../../di.dart';
+import '../../../../../core/data/sync/sync_service.dart';
 import '../../../login/data/repository/login_repository.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -86,8 +88,57 @@ class _AppDrawer extends StatelessWidget {
                         leading: const Icon(Icons.point_of_sale),
                         title: const Text('Ventas'),
                         onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).pushNamed('/sales');
+                          // Close drawer first so the modal appears above the rest of UI
+                          try {
+                            Navigator.of(context).pop();
+                          } catch (_) {}
+
+                          // Capture navigator and messenger before any await to avoid using BuildContext across async gaps
+                          final rootNav = Navigator.of(context, rootNavigator: true);
+                          final scaffold = ScaffoldMessenger.of(context);
+
+                          // Run the async work in a microtask so the onTap callback itself is not async
+                          Future.microtask(() {
+                            // Show a modal progress indicator while fetching remote data (use root navigator)
+                            // Capture dialogFuture synchronously before any await so we don't use BuildContext across async gaps.
+                            Future<void>? dialogFuture;
+                            try {
+                              if (!rootNav.mounted) return;
+                              dialogFuture = showDialog<void>(
+                                context: rootNav.context,
+                                barrierDismissible: false,
+                                useRootNavigator: true,
+                                builder: (ctx) => const Center(child: CircularProgressIndicator()),
+                              );
+                            } catch (_) {
+                              dialogFuture = null;
+                            }
+
+                            // Start the sync future chain; do not await here so we keep this callback synchronous.
+                            sl.get<SyncService>().syncRemoteToLocal().timeout(const Duration(seconds: 30)).then((_) {
+                              // success - nothing special to do here
+                            }).onError((error, stack) {
+                              if (error is TimeoutException) {
+                                final snack = SnackBar(content: Text('Timeout sincronizando: ${error.message ?? 'tiempo agotado'}'));
+                                scaffold.showSnackBar(snack);
+                              } else {
+                                final snack = SnackBar(content: Text('Error al sincronizar datos: ${error.toString()}'));
+                                scaffold.showSnackBar(snack);
+                              }
+                            }).whenComplete(() async {
+                              // Ensure the progress dialog is closed in all cases. Use maybePop on the captured root navigator.
+                              try {
+                                if (dialogFuture != null) {
+                                  await rootNav.maybePop();
+                                }
+                              } catch (_) {}
+
+                              // Navigate to sales (even if sync failed) so user can continue working.
+                              try {
+                                await rootNav.pushNamed('/sales');
+                              } catch (_) {}
+                            });
+                          });
                         },
                       ),
                     // The following entries are admin-only

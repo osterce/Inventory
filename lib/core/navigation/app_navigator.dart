@@ -27,6 +27,7 @@ import '../../features/inventory_management/presentation/bloc/inventory_bloc.dar
 import '../../features/inventory_management/presentation/screens/inventory_list_screen.dart';
 import '../../features/inventory_management/presentation/screens/inventory_form_screen.dart';
 import '../../features/sales/presentation/screens/sales_list_screen.dart';
+import '../../features/sales/presentation/screens/sales_report_screen.dart';
 import '../../features/sales/presentation/screens/sale_form_screen.dart';
 import '../../features/sales/presentation/bloc/sales_bloc.dart';
 
@@ -132,7 +133,8 @@ class AppNavigator extends StatelessWidget {
                 ],
                 child: const SalesListScreen(),
               ),
-          '/sales/new': (context) => const SaleFormScreen(),
+      '/sales/new': (context) => const SaleFormScreen(),
+      '/sales/report': (context) => const SalesReportScreen(),
           '/sales/detail': (context) => const SalesListScreen(),
           // '/employees' route removed (employee_management feature deleted)
         },
