@@ -223,16 +223,43 @@ class LoginRepositoryImpl implements LoginRepository {
       final cid = await local.getCachedUserId();
       if (cid != null) {
         final byId = await db.getUserById(cid);
-        if (byId != null) {
-          final email = byId.email.trim().toLowerCase();
-          final name = byId.name?.trim() ?? '';
-          String roleName = '';
-          if (byId.role != null && byId.role!.isNotEmpty) {
-            final r = await db.getRoleById(byId.role!);
-            roleName = r?.name ?? byId.role!;
-          }
-          return {'email': email, 'role': roleName, 'name': name};
+          if (byId != null) {
+        final email = byId.email.trim().toLowerCase();
+        final name = byId.name?.trim() ?? '';
+        String roleName = '';
+        if (byId.role != null && byId.role!.isNotEmpty) {
+          final r = await db.getRoleById(byId.role!);
+          roleName = r?.name ?? byId.role!;
         }
+        // Attempt to resolve the user's branch via the user_branches mapping
+        String? branchId;
+        String? branchName;
+        try {
+          final ubs = await db.getAllUserBranches();
+          for (final ub in ubs) {
+            if (ub.userId == byId.id) {
+              branchId = ub.branchId;
+              break;
+            }
+          }
+          if (branchId != null && branchId.isNotEmpty) {
+            final branches = await db.getAllBranches();
+            for (final br in branches) {
+              if (br.id == branchId) {
+                branchName = br.name;
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+        return {
+          'email': email,
+          'role': roleName,
+          'name': name,
+          if (branchId != null) 'branch_id': branchId,
+          if (branchName != null) 'branch': branchName,
+        };
+      }
       }
 
   final users = await db.getAllUsers();
@@ -245,7 +272,34 @@ class LoginRepositoryImpl implements LoginRepository {
         final r = await db.getRoleById(user.role!);
         roleName = r?.name ?? user.role!;
       }
-      return {'email': email, 'role': roleName, 'name': name};
+      // Attempt to find branch mapping for this user
+      String? branchId;
+      String? branchName;
+      try {
+        final ubs = await db.getAllUserBranches();
+        for (final ub in ubs) {
+          if (ub.userId == user.id) {
+            branchId = ub.branchId;
+            break;
+          }
+        }
+        if (branchId != null && branchId.isNotEmpty) {
+          final branches = await db.getAllBranches();
+          for (final br in branches) {
+            if (br.id == branchId) {
+              branchName = br.name;
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+      return {
+        'email': email,
+        'role': roleName,
+        'name': name,
+        if (branchId != null) 'branch_id': branchId,
+        if (branchName != null) 'branch': branchName,
+      };
     } catch (e) {
       return null;
     }

@@ -67,6 +67,12 @@ class _AppDrawer extends StatelessWidget {
                                 Text(name != null && name.isNotEmpty ? name : (email ?? 'Invitado'), style: const TextStyle(color: Colors.white, fontSize: 16)),
                                 const SizedBox(height: 4),
                                 Text(role != null && role.isNotEmpty ? role : 'Ver perfil', style: TextStyle(color: Colors.white.withAlpha((0.9 * 255).toInt()), fontSize: 12)),
+                                const SizedBox(height: 4),
+                                // Show user's branch (sucursal) if available
+                                Text(
+                                  info?['branch'] ?? info?['branch_name'] ?? 'Sin sucursal',
+                                  style: TextStyle(color: Colors.white.withAlpha((0.8 * 255).toInt()), fontSize: 12),
+                                ),
                               ],
                             ),
                           ),
