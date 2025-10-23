@@ -4,6 +4,7 @@ import '../local/app_database.dart';
 import '../local/daos.dart';
 import 'package:drift/drift.dart' as d;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'dart:developer' as developer;
 
 class SyncService {
   final AppDatabase db;
@@ -25,6 +26,7 @@ class SyncService {
   /// because signUp didn't return a session. This should be called after
   /// a successful sign-in (session available).
   Future<void> pushPendingUserProfiles() async {
+    try { developer.log('SyncService: pushPendingUserProfiles START', name: 'sync_service'); } catch (_) {}
     final usersTable = _tableName('SUPABASE_USERS_TABLE', 'users');
   // pushPendingUserProfiles: start
     // Defensive: the local DB schema may not include the `pending_remote_insert` column
@@ -143,10 +145,12 @@ class SyncService {
     try {
       await db.customSelect('SELECT count(1) as c FROM users WHERE pending_remote_insert = 1').get();
     } catch (_) {}
+    try { developer.log('SyncService: pushPendingUserProfiles END', name: 'sync_service'); } catch (_) {}
   }
 
   /// Push local DB rows to Supabase (upsert)
   Future<void> syncLocalToRemote() async {
+    try { developer.log('SyncService: syncLocalToRemote START', name: 'sync_service'); } catch (_) {}
   // syncLocalToRemote start
     // Users
     final usersTable = _tableName('SUPABASE_USERS_TABLE', 'users');
@@ -278,20 +282,131 @@ class SyncService {
     // Inventory
     final inventoryTable = _tableName('SUPABASE_INVENTORY_TABLE', 'inventory');
     try {
-      final inv = await InventoryDao(db).getAllInventory();
-      if (inv.isNotEmpty) {
-        final List<Map<String, dynamic>> payload = inv.map((p) => {
-          'id': p.id,
-          'product_id': p.productId,
-          'warehouse_id': p.warehouseId,
-          'quantity': p.quantity,
-          'updated_at': p.updatedAt?.toIso8601String(),
-        }).toList();
-        await client.from(inventoryTable).upsert(payload).select();
+      List<Map<String, dynamic>> payload = [];
+      try {
+        // Preferred path: use typed DAO
+        final inv = await InventoryDao(db).getAllInventory();
+        if (inv.isNotEmpty) {
+          final now = DateTime.now().toUtc();
+          final minYear = 1970;
+          final maxYear = now.year + 2; // allow small clock skew
+          payload = inv.map((p) {
+            String? updated;
+            try {
+              final u = p.updatedAt;
+              if (u != null) {
+                if (u.year >= minYear && u.year <= maxYear) {
+                  updated = u.toIso8601String();
+                } else {
+                  developer.log('SyncService: dropping implausible updated_at from DAO for inventory id=${p.id} val=${u.toIso8601String()}', name: 'sync_service');
+                  updated = null;
+                }
+              }
+            } catch (e) {
+              updated = null;
+            }
+            return {
+              'id': p.id,
+              'product_id': p.productId,
+              'warehouse_id': p.warehouseId,
+              'quantity': p.quantity,
+              'updated_at': updated,
+            };
+          }).toList();
+        }
+      } catch (e) {
+        // If DAO mapping fails (FormatException on malformed updated_at),
+        // fall back to a raw select and defensively normalize values.
+        developer.log('SyncService: InventoryDao.getAllInventory failed, falling back to raw fetch e=$e', name: 'sync_service', error: e);
+        try {
+          final rows = await db.customSelect('SELECT id, product_id, warehouse_id, quantity, updated_at FROM inventory').get();
+          payload = rows.map((r) {
+            final data = r.data;
+            final id = data['id']?.toString() ?? '';
+            final productId = data['product_id']?.toString() ?? '';
+            final warehouseId = data['warehouse_id']?.toString() ?? '';
+            final qtyRaw = data['quantity'];
+            final int qty = qtyRaw is int ? qtyRaw : int.tryParse(qtyRaw?.toString() ?? '') ?? 0;
+            // Normalize updated_at values (common formats like 'YYYY-MM-DD HH:MM:SS')
+            DateTime? parseUpdatedAt(dynamic rawVal) {
+              try {
+                if (rawVal == null) return null;
+                if (rawVal is DateTime) return rawVal;
+                final s = rawVal.toString().trim();
+                if (s.isEmpty) return null;
+                // If it's a pure integer string, try interpret as epoch seconds or ms
+                if (RegExp(r'^\d+ ? ? ? ? ? ?$').hasMatch(s)) {
+                  try {
+                    final asInt = int.parse(s);
+                    if (asInt > 1000000000000) {
+                      return DateTime.fromMillisecondsSinceEpoch(asInt, isUtc: true);
+                    } else {
+                      return DateTime.fromMillisecondsSinceEpoch(asInt * 1000, isUtc: true);
+                    }
+                  } catch (_) {
+                    // fall through
+                  }
+                }
+                String norm = s.replaceFirst(' ', 'T');
+                var dt = DateTime.tryParse(norm);
+                if (dt != null) return dt;
+                final cleaned = norm.replaceAll(RegExp(r"[^0-9T:\-+.Z]"), '');
+                return DateTime.tryParse(cleaned);
+              } catch (_) {
+                return null;
+              }
+            }
+
+            DateTime? updatedAt = parseUpdatedAt(data['updated_at']);
+            // Validate parsed date is reasonable (avoid years far in past/future)
+            if (updatedAt != null) {
+              final now = DateTime.now().toUtc();
+              final minYear = 1970;
+              final maxYear = now.year + 2; // allow small clock skew
+              if (updatedAt.year < minYear || updatedAt.year > maxYear) {
+                developer.log('SyncService: dropping implausible updated_at for inventory id=$id val=${data['updated_at']}', name: 'sync_service');
+                updatedAt = null;
+              }
+            }
+
+            final map = {
+              'id': id,
+              'product_id': productId,
+              'warehouse_id': warehouseId,
+              'quantity': qty,
+              'updated_at': updatedAt?.toIso8601String(),
+            };
+            return map;
+          }).toList();
+        } catch (e2) {
+          developer.log('SyncService: inventory raw fetch failed e=$e2', name: 'sync_service', error: e2);
+        }
+      }
+
+      if (payload.isNotEmpty) {
+        try {
+          developer.log('SyncService: upserting ${payload.length} inventory rows to $inventoryTable payload_sample=${payload.isNotEmpty?payload[0].toString():null}', name: 'sync_service');
+        } catch (_) {}
+        try {
+          try {
+            // Log final payload (careful: can be large)
+            developer.log('SyncService: inventory upsert final payload=${payload.toString()}', name: 'sync_service');
+          } catch (_) {}
+          final resp = await client.from(inventoryTable).upsert(payload).select();
+          try { developer.log('SyncService: inventory upsert response count=${(resp as List?)?.isNotEmpty == true ? (resp as List).length : 0}', name: 'sync_service'); } catch (_) {}
+        } catch (e) {
+          if (e is PostgrestException && e.code == 'PGRST205') {
+            developer.log('SyncService: inventory upsert failed PGRST205 table missing: $inventoryTable', name: 'sync_service', error: e);
+          } else {
+            developer.log('SyncService: inventory upsert failed error=$e', name: 'sync_service', error: e);
+          }
+        }
       }
     } catch (e) {
       if (e is PostgrestException && e.code == 'PGRST205') {
         // inventory table missing remotely
+      } else {
+        developer.log('SyncService: failed preparing inventory payload err=$e', name: 'sync_service', error: e);
       }
     }
 
@@ -339,10 +454,12 @@ class SyncService {
         // remote mapping table missing
       }
     }
+    try { developer.log('SyncService: syncLocalToRemote END', name: 'sync_service'); } catch (_) {}
   }
 
   /// Pull remote rows from Supabase and upsert into local DB
   Future<void> syncRemoteToLocal() async {
+    try { developer.log('SyncService: syncRemoteToLocal START', name: 'sync_service'); } catch (_) {}
   // syncRemoteToLocal start
     // Users
     final usersTableRead = _tableName('SUPABASE_USERS_TABLE', 'users');
@@ -495,9 +612,155 @@ class SyncService {
       if (e is PostgrestException && e.code == 'PGRST205') {
         // user_branches missing remotely
       } else {
-        // ignored
+        // ignoredº
       }
     }
+    // Warehouses (remote -> local)
+    final warehousesTableRead = _tableName('SUPABASE_WAREHOUSES_TABLE', 'warehouses');
+    try {
+      try { developer.log('SyncService: fetching remote warehouses from $warehousesTableRead', name: 'sync_service'); } catch (_) {}
+      final dynamic wres = await client.from(warehousesTableRead).select();
+      final dynamic wdata = (wres is List) ? wres : (wres?.data);
+      if (wdata is List) {
+        try { developer.log('SyncService: fetched ${wdata.length} warehouses', name: 'sync_service'); } catch (_) {}
+        for (final item in wdata) {
+          try {
+            final id = item['id'] as String?;
+            final name = item['name'] as String?;
+            if (id == null || name == null) continue;
+            try {
+              await db.insertOrUpdateWarehouseRaw({
+                'id': id,
+                'name': name,
+                'description': item['description'],
+                'branch_id': item['branch_id'],
+                'is_active': item['is_active'],
+                'created_at': item['created_at'],
+                'updated_at': item['updated_at'],
+              });
+            } catch (_) {
+              try {
+                await db.customStatement('INSERT OR REPLACE INTO warehouses (id, name, description, branch_id, is_active) VALUES (?, ?, ?, ?, ?)', [id, name, item['description'], item['branch_id'], item['is_active'] == true || item['is_active'] == 1]);
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
+      } else {
+        try { developer.log('SyncService: remote warehouses fetch returned empty/non-list', name: 'sync_service'); } catch (_) {}
+      }
+    } catch (e) {
+      try { developer.log('SyncService: error fetching remote warehouses err=${e.toString()}', name: 'sync_service'); } catch (_) {}
+    }
+
+    // WarehouseBranches (remote -> local)
+    final warehouseBranchesTableRead = _tableName('SUPABASE_WAREHOUSE_BRANCHES_TABLE', 'warehouse_branches');
+    try {
+      try { developer.log('SyncService: fetching remote warehouse_branches from $warehouseBranchesTableRead', name: 'sync_service'); } catch (_) {}
+      final dynamic wbres = await client.from(warehouseBranchesTableRead).select();
+      final dynamic wbdata = (wbres is List) ? wbres : (wbres?.data);
+      if (wbdata is List) {
+        try { developer.log('SyncService: fetched ${wbdata.length} warehouse_branches', name: 'sync_service'); } catch (_) {}
+        for (final item in wbdata) {
+          try {
+            final wid = item['warehouse_id'] as String? ?? item['warehouseId'] as String?;
+            final bid = item['branch_id'] as String? ?? item['branchId'] as String?;
+            if (wid == null || bid == null) continue;
+            try {
+              await db.insertOrUpdateWarehouseBranchRaw(wid, bid);
+            } catch (_) {
+              try {
+                await db.customStatement('INSERT OR REPLACE INTO warehouse_branches (warehouse_id, branch_id) VALUES (?, ?)', [wid, bid]);
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
+      } else {
+        try { developer.log('SyncService: remote warehouse_branches fetch returned empty/non-list', name: 'sync_service'); } catch (_) {}
+      }
+    } catch (e) {
+      try { developer.log('SyncService: error fetching remote warehouse_branches err=${e.toString()}', name: 'sync_service'); } catch (_) {}
+    }
+    // Products (remote -> local)
+    final productsTableRead = _tableName('SUPABASE_PRODUCTS_TABLE', 'products');
+    try {
+      try { developer.log('SyncService: fetching remote products from $productsTableRead', name: 'sync_service'); } catch (_) {}
+      final dynamic pres = await client.from(productsTableRead).select();
+      final dynamic pdata = (pres is List) ? pres : (pres?.data);
+      if (pdata is List) {
+        try { developer.log('SyncService: fetched ${pdata.length} products', name: 'sync_service'); } catch (_) {}
+        for (final item in pdata) {
+          try {
+            final id = item['id'] as String?;
+            final name = item['name'] as String?;
+            if (id == null || name == null) continue;
+            // Upsert product into local DB using DAO if available
+            try {
+              final productComp = ProductsCompanion(
+                id: d.Value(id),
+                name: d.Value(name),
+                description: item['description'] != null ? d.Value(item['description'] as String) : d.Value.absent(),
+                price: item.containsKey('price') && item['price'] != null ? d.Value((item['price'] as num).toDouble()) : d.Value.absent(),
+                sku: item['sku'] != null ? d.Value(item['sku'] as String) : d.Value.absent(),
+                isActive: item.containsKey('is_active') ? d.Value(item['is_active'] == true || item['is_active'] == 1) : d.Value.absent(),
+                createdAt: item.containsKey('created_at') && item['created_at'] != null ? d.Value(DateTime.tryParse(item['created_at'] as String)) : d.Value.absent(),
+                updatedAt: item.containsKey('updated_at') && item['updated_at'] != null ? d.Value(DateTime.tryParse(item['updated_at'] as String)) : d.Value.absent(),
+              );
+              await ProductsDao(db).insertOrUpdateProduct(productComp);
+            } catch (_) {
+              // fallback: attempt generic insert via customStatement if DAO absent
+              try {
+                await db.customStatement('INSERT OR REPLACE INTO products (id, name) VALUES (?, ?)', [id, name]);
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
+      } else {
+        try { developer.log('SyncService: remote products fetch returned empty/non-list', name: 'sync_service'); } catch (_) {}
+      }
+    } catch (e) {
+      try { developer.log('SyncService: error fetching remote products err=${e.toString()}', name: 'sync_service'); } catch (_) {}
+    }
+
+    // Inventory (remote -> local)
+    final inventoryTableRead = _tableName('SUPABASE_INVENTORY_TABLE', 'inventory');
+    try {
+      try { developer.log('SyncService: fetching remote inventory from $inventoryTableRead', name: 'sync_service'); } catch (_) {}
+      final dynamic ires = await client.from(inventoryTableRead).select();
+      final dynamic idata = (ires is List) ? ires : (ires?.data);
+      if (idata is List) {
+        try { developer.log('SyncService: fetched ${idata.length} inventory rows', name: 'sync_service'); } catch (_) {}
+        for (final item in idata) {
+          try {
+            final id = item['id'] as String?;
+            final productId = item['product_id'] as String? ?? item['productId'] as String?;
+            final warehouseId = item['warehouse_id'] as String? ?? item['warehouseId'] as String?;
+            final quantity = item['quantity'] as num? ?? 0;
+            if (id == null || productId == null || warehouseId == null) continue;
+            try {
+              final int qtyInt = (quantity).toInt();
+              final invComp = InventoryCompanion(
+                id: d.Value(id),
+                productId: d.Value(productId),
+                warehouseId: d.Value(warehouseId),
+                quantity: d.Value(qtyInt),
+                updatedAt: item.containsKey('updated_at') && item['updated_at'] != null ? d.Value(DateTime.tryParse(item['updated_at'] as String)) : d.Value.absent(),
+              );
+              await InventoryDao(db).insertOrUpdateInventory(invComp);
+            } catch (_) {
+              try {
+                final qtyFallback = int.tryParse(quantity.toString()) ?? 0;
+                await db.customStatement('INSERT OR REPLACE INTO inventory (id, product_id, warehouse_id, quantity) VALUES (?, ?, ?, ?)', [id, productId, warehouseId, qtyFallback]);
+              } catch (_) {}
+            }
+          } catch (_) {}
+        }
+      } else {
+        try { developer.log('SyncService: remote inventory fetch returned empty/non-list', name: 'sync_service'); } catch (_) {}
+      }
+    } catch (e) {
+      try { developer.log('SyncService: error fetching remote inventory err=${e.toString()}', name: 'sync_service'); } catch (_) {}
+    }
+      try { developer.log('SyncService: syncRemoteToLocal END', name: 'sync_service'); } catch (_) {}
     // syncRemoteToLocal finished
   }
 }

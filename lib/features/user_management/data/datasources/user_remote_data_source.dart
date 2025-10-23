@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/entities/user.dart' as domain;
 import 'dart:math';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 abstract class UserRemoteDataSource {
   /// Returns true if the remote profile row was inserted. Returns false if
@@ -28,7 +29,9 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
       })();
 
       // Attempt to sign up the user via Supabase auth using the chosen password
-      final signUpRes = await client.auth.signUp(email: user.email.trim().toLowerCase(), password: pwdToUse);
+  developer.log('UserRemote: signUp attempt email=${user.email}', name: 'user_remote');
+  final signUpRes = await client.auth.signUp(email: user.email.trim().toLowerCase(), password: pwdToUse);
+  developer.log('UserRemote: signUp result userId=${signUpRes.user?.id} hasSession=${signUpRes.session != null}', name: 'user_remote');
       final newUserId = signUpRes.user?.id;
 
       // If signUp didn't return a user id, throw to let caller handle
@@ -42,6 +45,7 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
       // a session is present (user is authenticated in the client).
       final hasSession = signUpRes.session != null;
       if (!hasSession) {
+        developer.log('UserRemote: signUp returned no session, skipping insert for email=${user.email}', name: 'user_remote');
         return false; // indicate insert skipped
       }
 
@@ -56,10 +60,12 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
         'created_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-  await client.from('users').insert(row).select();
+      developer.log('UserRemote: inserting user row to table users id=${row['id']} payload=${row.toString()}', name: 'user_remote');
+      await client.from('users').insert(row).select();
+      developer.log('UserRemote: insert completed for id=${row['id']}', name: 'user_remote');
       return true;
     } catch (e) {
-      
+      developer.log('UserRemote: createUser error for email=${user.email} err=${e.toString()}', name: 'user_remote');
       rethrow;
     }
   }
@@ -68,10 +74,13 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
   Future<void> deleteUser(String userId) async {
     try {
       final current = client.auth.currentUser;
+      developer.log('UserRemote: deleteUser attempt userId=$userId current=${current?.id}', name: 'user_remote');
       if (current == null) return;
       if (current.id != userId && current.email != null) return;
       await client.from('users').delete().eq('id', current.id);
+      developer.log('UserRemote: deleteUser completed for id=${current.id}', name: 'user_remote');
     } catch (e) {
+      developer.log('UserRemote: deleteUser error for id=$userId err=${e.toString()}', name: 'user_remote');
       rethrow;
     }
   }
@@ -84,31 +93,22 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
   @override
   Future<bool> updateUser(domain.User user) async {
     try {
+      developer.log('UserRemote: updateUser start id=${user.id} email=${user.email}', name: 'user_remote');
       final current = client.auth.currentUser;
-
-      if (current == null) {
-        return false;
-      }
-
-      // Only update the remote profile that belongs to the authenticated user.
-      // Development override: in debug mode allow updating other users to ease local testing.
-      // In production (release/profile) we keep the strict check for security.
-      final currentEmail = (current.email ?? '').trim().toLowerCase();
+      // Allow update for any user id provided by the caller.
+      // WARNING: this removes the client-side protection that prevented a
+      // signed-in user from updating other users. Ensure your Supabase RLS
+      // policies and auth model are appropriate for this change.
+      final currentEmail = (current?.email ?? '').trim().toLowerCase();
       final targetEmail = user.email.trim().toLowerCase();
-      if (currentEmail != targetEmail) {
-        // In non-debug builds this will have returned earlier; here we allow
-        // the debug override path to proceed.
-        // NOTE: debug-only override was removed per request; if you want a
-        // permanent override, change this logic explicitly.
-        return false;
+      if (current == null) {
+        developer.log('UserRemote: no authenticated user in client, proceeding with upsert for id=${user.id} (request will run as anon)', name: 'user_remote');
+      } else if (currentEmail != targetEmail) {
+        developer.log('UserRemote: authenticated as $currentEmail but updating target $targetEmail — proceeding due to removed restriction', name: 'user_remote');
       }
 
-      // Decide which id to use for the remote upsert.
-      // Normally we update the authenticated user's row (current.id).
-      // In debug-mode override we allow updating other users for testing; in
-      // that case we use the target user's id so the upsert touches the
-      // intended row instead of the current authenticated user's row.
-  final chosenId = (currentEmail == targetEmail) ? current.id : current.id;
+      // Use the target user's id for the upsert so the remote row is updated.
+      final chosenId = user.id;
       
 
       final row = {
@@ -121,10 +121,12 @@ class UserRemoteDataSourceImpl implements UserRemoteDataSource {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 
+    developer.log('UserRemote: upserting user id=$chosenId payload=${row.toString()}', name: 'user_remote');
   await client.from('users').upsert(row).eq('id', chosenId).select();
-      return true;
+    developer.log('UserRemote: upsert completed for id=$chosenId', name: 'user_remote');
+    return true;
     } catch (e) {
-      
+      developer.log('UserRemote: updateUser error for id=${user.id} err=${e.toString()}', name: 'user_remote');
       // Rethrow so callers can handle specific remote errors (e.g. duplicate key)
       rethrow;
     }

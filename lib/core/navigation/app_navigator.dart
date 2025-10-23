@@ -26,6 +26,9 @@ import '../../features/product_management/presentation/bloc/product_bloc.dart';
 import '../../features/inventory_management/presentation/bloc/inventory_bloc.dart';
 import '../../features/inventory_management/presentation/screens/inventory_list_screen.dart';
 import '../../features/inventory_management/presentation/screens/inventory_form_screen.dart';
+import '../../features/sales/presentation/screens/sales_list_screen.dart';
+import '../../features/sales/presentation/screens/sale_form_screen.dart';
+import '../../features/sales/presentation/bloc/sales_bloc.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -120,6 +123,17 @@ class AppNavigator extends StatelessWidget {
                 value: sl.get<InventoryBloc>(),
                 child: const InventoryListScreen(),
               ),
+          '/sales': (context) => MultiBlocProvider(
+                providers: [
+                  BlocProvider<SalesBloc>.value(value: sl.get<SalesBloc>()),
+                  BlocProvider<BranchBloc>.value(value: sl.get<BranchBloc>()),
+                  BlocProvider<WarehouseBloc>.value(value: sl.get<WarehouseBloc>()),
+                  BlocProvider<ProductBloc>.value(value: sl.get<ProductBloc>()),
+                ],
+                child: const SalesListScreen(),
+              ),
+          '/sales/new': (context) => const SaleFormScreen(),
+          '/sales/detail': (context) => const SalesListScreen(),
           // '/employees' route removed (employee_management feature deleted)
         },
       ),

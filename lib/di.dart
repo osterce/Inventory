@@ -72,6 +72,16 @@ import 'features/warehouse_management/domain/use_cases/get_warehouses.dart';
 import 'features/warehouse_management/domain/use_cases/update_warehouse.dart';
 import 'features/warehouse_management/domain/use_cases/delete_warehouse.dart';
 import 'features/warehouse_management/presentation/bloc/warehouse_bloc.dart';
+// Sales feature
+import 'core/data/datasources/sales_local_data_source.dart';
+import 'core/data/datasources/sales_remote_data_source.dart';
+import 'core/data/repository/sales_repository.dart';
+import 'features/sales/domain/use_cases/create_sale.dart';
+import 'features/sales/domain/use_cases/get_sales.dart';
+import 'features/sales/domain/use_cases/update_sale.dart';
+import 'features/sales/domain/use_cases/delete_sale.dart';
+import 'features/sales/domain/use_cases/initialize_new_sale.dart';
+import 'features/sales/presentation/bloc/sales_bloc.dart';
 // Employee feature
 // Inventory feature
 import 'features/inventory_management/domain/use_cases/create_inventory.dart';
@@ -267,6 +277,32 @@ Future<void> initDI() async {
     getInventory: sl.get<GetInventory>(),
     updateInventory: sl.get<UpdateInventory>(),
     deleteInventory: sl.get<DeleteInventory>(),
+  ));
+
+  // Sales management registrations
+  sl.registerLazySingleton(() => SalesLocalDataSource(appDb));
+  sl.registerLazySingleton(() => SalesRemoteDataSource(Supabase.instance.client));
+  sl.registerLazySingleton<SalesRepository>(() => SalesRepositoryImpl(
+    local: sl.get(),
+    remote: sl.get(),
+    inventoryLocal: sl.get<InventoryLocalDataSource>(),
+    syncService: sl.get<SyncService>(),
+    connectivity: sl.get<Connectivity>(),
+  ));
+
+  sl.registerLazySingleton<CreateSale>(() => CreateSale(sl.get<SalesRepository>()));
+  sl.registerLazySingleton<GetSales>(() => GetSales(sl.get<SalesRepository>()));
+  sl.registerLazySingleton<UpdateSale>(() => UpdateSale(sl.get<SalesRepository>()));
+  sl.registerLazySingleton<DeleteSale>(() => DeleteSale(sl.get<SalesRepository>()));
+
+  // Sales initialization helper (prefill New Sale form)
+  sl.registerLazySingleton(() => InitializeNewSale());
+
+  sl.registerFactory(() => SalesBloc(
+    createSale: sl.get<CreateSale>(),
+    getSales: sl.get<GetSales>(),
+    updateSale: sl.get<UpdateSale>(),
+    deleteSale: sl.get<DeleteSale>(),
   ));
 
   // Branch management

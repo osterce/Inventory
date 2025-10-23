@@ -11,6 +11,7 @@ import 'dart:io' show InternetAddress;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:drift/drift.dart' as d;
+import 'dart:developer' as developer;
 // logging removed for production
 
 import '../../domain/entities/login_result.dart';
@@ -96,10 +97,15 @@ class LoginRepositoryImpl implements LoginRepository {
         // After successful online login, trigger a two-way sync: push pending profiles, local -> remote, then remote -> local
         try {
           final sync = sl.get<SyncService>();
+          try { developer.log('LoginRepository: starting post-login sync', name: 'login_repo'); } catch (_) {}
           await sync.pushPendingUserProfiles();
+          try { developer.log('LoginRepository: pushPendingUserProfiles ok', name: 'login_repo'); } catch (_) {}
           await sync.syncLocalToRemote();
+          try { developer.log('LoginRepository: syncLocalToRemote ok', name: 'login_repo'); } catch (_) {}
           await sync.syncRemoteToLocal();
+          try { developer.log('LoginRepository: syncRemoteToLocal ok', name: 'login_repo'); } catch (_) {}
         } catch (e) {
+          try { developer.log('LoginRepository: post-login sync failed err=${e.toString()}', name: 'login_repo'); } catch (_) {}
           // Sync failed after login; non-fatal — keep user signed in and retry later
           // Intentionally swallowing error to avoid breaking login flow.
         }

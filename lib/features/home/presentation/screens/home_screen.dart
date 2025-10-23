@@ -87,8 +87,7 @@ class _AppDrawer extends StatelessWidget {
                         title: const Text('Ventas'),
                         onTap: () {
                           Navigator.of(context).pop();
-                          // Placeholder: navigate to sales module when added
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Módulo Ventas aún no implementado')));
+                          Navigator.of(context).pushNamed('/sales');
                         },
                       ),
                     // The following entries are admin-only
@@ -123,14 +122,6 @@ class _AppDrawer extends StatelessWidget {
                         onTap: () {
                           Navigator.of(context).pop();
                           Navigator.of(context).pushNamed('/warehouses');
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.people),
-                        title: const Text('Administrar empleados'),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(context).pushNamed('/employees');
                         },
                       ),
                       ListTile(

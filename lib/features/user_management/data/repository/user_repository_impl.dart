@@ -9,6 +9,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'dart:io';
+import 'dart:developer' as developer;
 
 class UserRepositoryImpl implements UserRepository {
   final UserLocalDataSource local;
@@ -102,25 +103,38 @@ class UserRepositoryImpl implements UserRepository {
   @override
   Future<Either<Failure, domain.User>> updateUser(domain.User user) async {
     try {
+      try {
+        developer.log('updateUser: starting local update for user id=${user.id} email=${user.email}', name: 'user_repo');
+      } catch (_) {}
       await local.updateUser(user);
+      try { developer.log('updateUser: local update completed for user id=${user.id}', name: 'user_repo'); } catch (_) {}
   final bool online = await _isOnline();
   if (online) {
         try {
+          developer.log('updateUser: online=true, attempting remote.updateUser for id=${user.id} email=${user.email}', name: 'user_repo');
           final updated = await remote.updateUser(user);
+          developer.log('updateUser: remote.updateUser returned=$updated for id=${user.id}', name: 'user_repo');
           if (!updated) {
             // If remote update wasn't performed (no session or mismatch), mark pending
             try {
+              developer.log('updateUser: remote.updateUser indicated no-op, marking pending for id=${user.id}', name: 'user_repo');
               await local.markUserPendingRemoteInsert(user.id);
-            } catch (_) {}
+            } catch (e) {
+              developer.log('updateUser: error marking pending remote insert for id=${user.id} err=${e.toString()}', name: 'user_repo');
+            }
           }
         } on PostgrestException catch (e) {
+          developer.log('updateUser: PostgrestException for id=${user.id} msg=${e.message}', name: 'user_repo');
           // Surface Postgrest errors to the UI
           return Left(Failure(e.message));
         } catch (e) {
+          developer.log('updateUser: remote update failed for id=${user.id} err=${e.toString()}', name: 'user_repo');
           // Other errors: fall back to marking pending
           try {
             await local.markUserPendingRemoteInsert(user.id);
-          } catch (_) {}
+          } catch (e2) {
+            developer.log('updateUser: error marking pending remote insert (fallback) for id=${user.id} err=${e2.toString()}', name: 'user_repo');
+          }
         }
           await syncService.syncLocalToRemote();
         
@@ -128,6 +142,7 @@ class UserRepositoryImpl implements UserRepository {
         // Offline: mark local row as pending so sync will push it when connectivity is restored
         
         try {
+          developer.log('updateUser: offline - marking user id=${user.id} pending for remote sync', name: 'user_repo');
           await local.markUserPendingRemoteInsert(user.id);
         } catch (_) {}
       }

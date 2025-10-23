@@ -7,7 +7,7 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -117,6 +117,30 @@ class AppDatabase extends _$AppDatabase {
               ''');
             } catch (_) {}
           }
+          // If upgrading to schema 11, add sales and sale_items tables
+          if (from < 11) {
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS sales (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                total REAL DEFAULT 0,
+                status TEXT DEFAULT 'draft',
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+            } catch (_) {}
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS sale_items (
+                sale_id TEXT NOT NULL,
+                product_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                price REAL DEFAULT 0,
+                PRIMARY KEY (sale_id, product_id)
+              );''');
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -182,6 +206,28 @@ class AppDatabase extends _$AppDatabase {
                 warehouse_id TEXT NOT NULL,
                 branch_id TEXT NOT NULL,
                 PRIMARY KEY (warehouse_id, branch_id)
+              );''');
+          } catch (_) {}
+          // Ensure sales tables exist as well
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS sales (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                warehouse_id TEXT NOT NULL,
+                total REAL DEFAULT 0,
+                status TEXT DEFAULT 'draft',
+                created_at TEXT,
+                updated_at TEXT
+              );''');
+          } catch (_) {}
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS sale_items (
+                sale_id TEXT NOT NULL,
+                product_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                price REAL DEFAULT 0,
+                PRIMARY KEY (sale_id, product_id)
               );''');
           } catch (_) {}
           // If the join table is empty but the warehouses table still has
