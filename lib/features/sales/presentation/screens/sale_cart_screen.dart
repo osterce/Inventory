@@ -4,7 +4,7 @@ import '../../../../di.dart';
 import '../../../product_management/domain/use_cases/get_products.dart';
 import '../../../warehouse_management/domain/use_cases/get_warehouses.dart';
 import '../../../inventory_management/domain/use_cases/get_inventory.dart';
-import '../../../sales/domain/use_cases/create_sale.dart';
+import 'payment_screen.dart';
 
 class SaleCartScreen extends StatefulWidget {
   final List<SaleItem> cart;
@@ -291,59 +291,20 @@ class _SaleCartScreenState extends State<SaleCartScreen> {
 
 
   Future<void> _confirmSale() async {
-    if (_items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El carrito está vacío')));
-      return;
-    }
-    if (widget.userId == null || widget.branchId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Usuario o sucursal no definidos')));
-      return;
-    }
-    String? warehouseId = _selectedWarehouseId;
-    if ((warehouseId == null || warehouseId.isEmpty) && _warehouses.isNotEmpty) {
-      // Default to first
-      warehouseId = _warehouses.first is Map ? (_warehouses.first['id']?.toString() ?? '') : ((_warehouses.first.id as String?) ?? '');
-    }
-    if (warehouseId == null || warehouseId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione un almacén para la venta')));
-      return;
-    }
-
-    final total = _items.fold<double>(0.0, (p, e) => p + (e.price * e.quantity));
-    final sale = Sale(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      userId: widget.userId!,
-      branchId: widget.branchId!,
-      warehouseId: warehouseId,
-      total: total,
-      status: 'confirmed',
-      items: _items,
-    );
-
-    setState(() => _working = true);
+    // Only navigate to the Payment screen. The PaymentScreen will handle validation and sale creation.
     try {
-      final res = await sl.get<CreateSale>().call(sale);
-        res.fold((f) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${(f as dynamic).message ?? f}')));
-        }, (r) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Venta creada correctamente')));
-        // Navigate to Home and clear navigation stack so user returns to the main screen
-        try {
-          Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
-        } catch (_) {
-          // fallback: just pop twice if pushNamedAndRemoveUntil fails
-          try {
-            Navigator.of(context).pop();
-            Navigator.of(context).pop();
-          } catch (_) {}
-        }
-      });
+      Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => PaymentScreen(
+            items: _items,
+            userId: widget.userId,
+            branchId: widget.branchId,
+            warehouseId: _selectedWarehouseId,
+          ),
+        ),
+      );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
-    } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error al abrir pantalla de pago: $e')));
     }
   }
 

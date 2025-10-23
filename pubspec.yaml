@@ -33,6 +33,8 @@ dependencies:
   flutter_dotenv: ^5.0.2
   # Internationalization / formatting
   intl: ^0.18.1
+  # QR code generation for payment flow
+  qr_flutter: ^4.0.0
 
 dev_dependencies:
   flutter_test:
