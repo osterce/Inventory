@@ -30,6 +30,9 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
   String? _branchName;
   List<dynamic> _products = [];
   final List<SaleItem> _cart = [];
+  // notifier so child screens can listen to cart changes
+  final ValueNotifier<List<SaleItem>> _cartNotifier = ValueNotifier<List<SaleItem>>([]);
+  bool _badgeShrink = false;
   final Map<String, String> _productQtyMap = {};
   bool _quantitiesLoaded = false;
 
@@ -286,8 +289,40 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
             Padding(
             padding: const EdgeInsets.only(right: 12.0),
             child: GestureDetector(
-              onTap: () async {
-                final updated = await Navigator.of(context).push<List<SaleItem>>(MaterialPageRoute(builder: (ctx) => SaleCartScreen(cart: _cart, userId: _userId, branchId: _branchId)));
+                onTap: () async {
+                // ensure notifier reflects current cart before opening
+                _cartNotifier.value = List<SaleItem>.from(_cart);
+                final updated = await Navigator.of(context).push<List<SaleItem>>(MaterialPageRoute(builder: (ctx) => SaleCartScreen(
+                      cart: _cart,
+                      userId: _userId,
+                      branchId: _branchId,
+                      onItemRemoved: (productId, newQty, removedQty) {
+                        try {
+                          // update local cart quantities: subtract removedQty or remove item
+                          final prevCount = _cart.length;
+                          final idx = _cart.indexWhere((it) => it.productId == productId);
+                          if (idx != -1) {
+                            if (newQty > 0) {
+                              final existing = _cart[idx];
+                              _cart[idx] = SaleItem(productId: existing.productId, quantity: newQty, price: existing.price);
+                            } else {
+                              _cart.removeAt(idx);
+                            }
+                            if (mounted) setState(() {});
+                            // update notifier and animate when decreased
+                            _cartNotifier.value = List<SaleItem>.from(_cart);
+                            final newCount = _cart.length;
+                            if (newCount < prevCount) {
+                              try {
+                                setState(() => _badgeShrink = true);
+                                Future.delayed(const Duration(milliseconds: 250), () { if (mounted) setState(() => _badgeShrink = false); });
+                              } catch (_) {}
+                            }
+                          }
+                        } catch (_) {}
+                      },
+                      cartNotifier: _cartNotifier,
+                    )));
                 if (updated != null) {
                   setState(() {
                     _cart
@@ -315,19 +350,22 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 300),
                         transitionBuilder: (child, animation) {
-                          // combine scale and slide
                           final offsetAnim = Tween<Offset>(begin: const Offset(0, -0.2), end: Offset.zero).animate(animation);
                           return SlideTransition(
                             position: offsetAnim,
                             child: ScaleTransition(scale: animation, child: child),
                           );
                         },
-                        child: Container(
+                        child: AnimatedScale(
                           key: ValueKey<int>(_cart.length),
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(12)),
-                          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                          child: Center(child: Text('${_cart.length}', style: const TextStyle(color: Colors.white, fontSize: 11))),
+                          scale: _badgeShrink ? 0.7 : 1.0,
+                          duration: const Duration(milliseconds: 200),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(12)),
+                            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                            child: Center(child: Text('${_cart.length}', style: const TextStyle(color: Colors.white, fontSize: 11))),
+                          ),
                         ),
                       ),
                     ),
