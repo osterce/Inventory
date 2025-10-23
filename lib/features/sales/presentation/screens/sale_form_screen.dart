@@ -306,17 +306,29 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
               },
               child: SizedBox(
                 width: 48,
-                child: Stack(alignment: Alignment.center, children: [
-                  const Icon(Icons.shopping_cart),
+                child: Stack(children: [
+                  const Align(alignment: Alignment.center, child: Icon(Icons.shopping_cart)),
                   if (_cart.isNotEmpty)
                     Positioned(
-                      right: 4,
-                      top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
-                        constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                        child: Center(child: Text('${_cart.length}', style: const TextStyle(color: Colors.white, fontSize: 10))),
+                      top: 0,
+                      right: 0,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        transitionBuilder: (child, animation) {
+                          // combine scale and slide
+                          final offsetAnim = Tween<Offset>(begin: const Offset(0, -0.2), end: Offset.zero).animate(animation);
+                          return SlideTransition(
+                            position: offsetAnim,
+                            child: ScaleTransition(scale: animation, child: child),
+                          );
+                        },
+                        child: Container(
+                          key: ValueKey<int>(_cart.length),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(12)),
+                          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                          child: Center(child: Text('${_cart.length}', style: const TextStyle(color: Colors.white, fontSize: 11))),
+                        ),
                       ),
                     ),
                 ]),
@@ -392,26 +404,131 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
                       onTap: () async {
                         // Ask quantity and price (default price from product)
                         final qtyCtrl = TextEditingController(text: '1');
-                        final priceCtrl = TextEditingController(text: priceStr);
+                        // Use product price as fixed price in dialog (remove editable price field)
+                        final double productPrice = double.tryParse(priceStr) ?? 0.0;
                         final messenger = ScaffoldMessenger.of(context);
+                        int qty = int.tryParse(qtyCtrl.text) ?? 1;
+                        String? dialogError;
+                        // Determine available stock for this product (if known)
+                        int? availableStock;
+                        try {
+                          final pid = _productIdFor(p) ?? id;
+                          final s = _productQtyMap[pid.trim()];
+                          if (s != null) availableStock = int.tryParse(s);
+                        } catch (_) {}
                         final result = await showDialog<bool>(context: context, builder: (dctx) {
-                          return AlertDialog(
-                            title: Text('Agregar $name al carrito'),
-                            content: Column(mainAxisSize: MainAxisSize.min, children: [
-                              TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Cantidad')),
-                              TextField(controller: priceCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Precio')),
-                            ]),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.of(dctx).pop(false), child: const Text('Cancelar')),
-                              TextButton(onPressed: () => Navigator.of(dctx).pop(true), child: const Text('Agregar')),
-                            ],
-                          );
+                          return StatefulBuilder(builder: (dctx, setState) {
+                            return AlertDialog(
+                              title: Text('Agregar $name al carrito'),
+                              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                                  IconButton(
+                                    onPressed: () {
+                                      if (qty > 1) {
+                                        setState(() {
+                                          qty = qty - 1;
+                                          qtyCtrl.text = qty.toString();
+                                          dialogError = null;
+                                        });
+                                      }
+                                    },
+                                    icon: const Icon(Icons.remove_circle_outline),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: Colors.grey.shade300)),
+                                    child: Text('$qty', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                  ),
+                                  IconButton(
+                                    onPressed: () {
+                                      // If availableStock is known, don't allow exceeding it
+                                      if (availableStock != null) {
+                                        if (qty >= availableStock) {
+                                          setState(() {
+                                            dialogError = 'Stock máximo alcanzado: $availableStock';
+                                          });
+                                          return;
+                                        }
+                                      }
+                                      setState(() {
+                                        qty = qty + 1;
+                                        qtyCtrl.text = qty.toString();
+                                        dialogError = null;
+                                      });
+                                    },
+                                    icon: const Icon(Icons.add_circle_outline),
+                                  ),
+                                ]),
+                                const SizedBox(height: 8),
+                                // Show unit price and live total
+                                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    const Text('Precio unitario', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                    const SizedBox(height: 4),
+                                    Text('${productPrice.toStringAsFixed(2)} Bs.-', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  ]),
+                                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                    const Text('Total', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                    const SizedBox(height: 4),
+                                    Text('${(qty * productPrice).toStringAsFixed(2)} Bs.-', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  ]),
+                                ]),
+                                if (dialogError != null) Padding(padding: const EdgeInsets.only(top:8.0), child: Text(dialogError!, style: const TextStyle(color: Colors.red))),
+                              ]),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.of(dctx).pop(false), child: const Text('Cancelar')),
+                                TextButton(onPressed: () {
+                                  final q = int.tryParse(qtyCtrl.text.trim()) ?? qty;
+                                  if (q < 1) {
+                                    setState(() {
+                                      dialogError = 'La cantidad debe ser al menos 1';
+                                    });
+                                    return;
+                                  }
+                                  if (availableStock != null && q > availableStock) {
+                                    setState(() {
+                                      dialogError = 'La cantidad no puede exceder el stock disponible ($availableStock)';
+                                    });
+                                    return;
+                                  }
+                                  qty = q;
+                                  Navigator.of(dctx).pop(true);
+                                }, child: const Text('Agregar')),
+                              ],
+                            );
+                          });
                         });
                         if (result == true) {
                           final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
-                          final price = double.tryParse(priceCtrl.text.trim()) ?? double.tryParse(priceStr) ?? 0.0;
+                          final price = productPrice;
                           setState(() {
-                            _cart.add(SaleItem(productId: id, quantity: qty, price: price));
+                            try {
+                              // If the product is already in the cart, sum quantities instead of adding a duplicate
+                              final existingIndex = _cart.indexWhere((it) => (it.productId) == id);
+                              if (existingIndex != -1) {
+                                final existing = _cart[existingIndex];
+                                final newQty = (existing.quantity) + qty;
+                                final updatedItem = SaleItem(productId: id, quantity: newQty, price: price);
+                                _cart[existingIndex] = updatedItem;
+                              } else {
+                                _cart.add(SaleItem(productId: id, quantity: qty, price: price));
+                              }
+                              // Update cached product quantities if present
+                              final pid = _productIdFor(p) ?? id;
+                              final key = pid.trim();
+                              if (_productQtyMap.containsKey(key)) {
+                                final current = int.tryParse(_productQtyMap[key] ?? '0') ?? 0;
+                                final updated = (current - qty).clamp(0, current);
+                                _productQtyMap[key] = updated.toString();
+                                // If stock dropped to zero, remove product from the available list
+                                if (updated <= 0) {
+                                  _products.removeWhere((pp) {
+                                    final ppId = _productIdFor(pp) ?? (pp is Map ? (pp['id']?.toString() ?? '') : ((pp.id as String?) ?? ''));
+                                    return ppId.trim() == key;
+                                  });
+                                }
+                              }
+                            } catch (_) {}
                           });
                           if (!mounted) return;
                           messenger.showSnackBar(SnackBar(content: Text('Agregado $name x$qty')));
