@@ -11,67 +11,176 @@ import '../bloc/warehouse_event.dart';
 import '../bloc/warehouse_state.dart';
 import '../../domain/entities/warehouse.dart';
 
-class WarehouseListScreen extends StatelessWidget {
+class WarehouseListScreen extends StatefulWidget {
   final String? branchId;
   const WarehouseListScreen({super.key, this.branchId});
 
   @override
+  State<WarehouseListScreen> createState() => _WarehouseListScreenState();
+}
+
+class _WarehouseListScreenState extends State<WarehouseListScreen> {
+  late final WarehouseBloc _bloc;
+  final TextEditingController _searchC = TextEditingController();
+  String _searchTerm = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _bloc = context.read<WarehouseBloc>();
+    // Load once on init
+    _bloc.add(LoadWarehouses(branchId: widget.branchId));
+    _searchC.addListener(() {
+      setState(() {
+        _searchTerm = _searchC.text.trim().toLowerCase();
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchC.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    // Trigger a reload from the bloc. If the event supports force/remote reload,
+    // it can be extended; here we simply re-dispatch the load event.
+    _bloc.add(LoadWarehouses(branchId: widget.branchId));
+    // Wait a short moment so the spinner is visible; in real app rely on state changes
+    await Future.delayed(const Duration(milliseconds: 250));
+  }
+
+  @override
   Widget build(BuildContext context) {
-  final bloc = context.read<WarehouseBloc>();
-  bloc.add(LoadWarehouses(branchId: branchId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Almacenes')),
+      appBar: AppBar(
+        title: const Text('Almacenes'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: TextField(
+              controller: _searchC,
+              decoration: InputDecoration(
+                hintText: 'Buscar almacén...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchTerm.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () => _searchC.clear(),
+                      )
+                    : null,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8.0)),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              ),
+            ),
+          ),
+        ),
+      ),
       body: BlocBuilder<WarehouseBloc, WarehouseState>(builder: (context, state) {
-        if (state is WarehouseLoading) return const Center(child: CircularProgressIndicator());
+        if (state is WarehouseLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
         if (state is WarehouseLoaded) {
           final list = state.warehouses;
-          return ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (context, i) {
-              final w = list[i];
-                  return ListTile(
-                title: Text(w.name),
-                subtitle: Text(w.description ?? ''),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit),
-                    onPressed: () {
-                      Navigator.of(context).pushNamed('/warehouses/new', arguments: w);
-                    },
+          final filtered = _searchTerm.isEmpty
+              ? list
+              : list.where((w) {
+                  final name = w.name.toLowerCase();
+                  final desc = (w.description ?? '').toLowerCase();
+                  return name.contains(_searchTerm) || desc.contains(_searchTerm);
+                }).toList();
+
+          if (filtered.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  SizedBox(height: MediaQuery.of(context).size.height * 0.18),
+                  const Icon(Icons.warehouse, size: 84, color: Colors.black26),
+                  const SizedBox(height: 12),
+                  const Center(child: Text('No hay almacenes', style: TextStyle(fontSize: 16))),
+                  const SizedBox(height: 8),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 32.0),
+                    child: Center(child: Text('Crea una nueva sucursal para comenzar a organizar tus almacenes.', textAlign: TextAlign.center)),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete),
-                    onPressed: () {
-                      final confirmedFuture = showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Confirmar'),
-                          content: const Text('¿Deseas eliminar este almacén?'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
-                            TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Aceptar')),
-                          ],
-                        ),
-                      );
-                      confirmedFuture.then((confirmed) {
+                  const SizedBox(height: 16),
+                  Center(
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nuevo almacén'),
+                      onPressed: () => Navigator.of(context).pushNamed('/warehouses/new'),
+                    ),
+                  )
+                ],
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, i) {
+                final w = filtered[i];
+                final initials = w.name.isNotEmpty
+                    ? w.name.trim().split(RegExp('\s+')).map((s) => s.isNotEmpty ? s[0] : '').take(2).join()
+                    : '?';
+                return ListTile(
+                  leading: CircleAvatar(child: Text(initials.toUpperCase())),
+                  title: Text(w.name),
+                  subtitle: Text(w.description ?? ''),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit),
+                      onPressed: () => Navigator.of(context).pushNamed('/warehouses/new', arguments: w),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete),
+                      onPressed: () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Confirmar'),
+                            content: const Text('¿Deseas eliminar este almacén?'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+                              TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Aceptar')),
+                            ],
+                          ),
+                        );
                         if (confirmed == true) {
-                          bloc.add(DeleteWarehouseEvent(w.id));
+                          _bloc.add(DeleteWarehouseEvent(w.id));
                         }
-                      });
-                    },
-                  ),
-                ]),
-                onTap: () => Navigator.of(context).pushNamed('/warehouses/detail', arguments: w),
-              );
-            },
+                      },
+                    ),
+                  ]),
+                  onTap: () => Navigator.of(context).pushNamed('/warehouses/detail', arguments: w),
+                );
+              },
+            ),
           );
         }
-        if (state is WarehouseOperationFailure) return Center(child: Text('Error: ${state.message}'));
+        if (state is WarehouseOperationFailure) {
+          return Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Error: ${state.message}'),
+              const SizedBox(height: 8),
+              ElevatedButton(onPressed: _refresh, child: const Text('Reintentar')),
+            ]),
+          );
+        }
         return const SizedBox.shrink();
       }),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).pushNamed('/warehouses/new'),
-        child: const Icon(Icons.add),
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo almacén'),
       ),
     );
   }
