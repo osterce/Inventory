@@ -25,7 +25,7 @@ class _SaleCartScreenState extends State<SaleCartScreen> {
   late List<SaleItem> _items;
   List<dynamic> _warehouses = [];
   String? _selectedWarehouseId;
-  bool _working = false;
+  final bool _working = false;
   final Map<String, String> _productNameMap = {};
   final Map<String, String> _productQtyMap = {};
 

@@ -2,7 +2,7 @@ import 'inventory_local_data_source.dart';
 import '../local/app_database.dart' show AppDatabase, InventoryData;
 import 'package:drift/drift.dart';
 import '../local/daos.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 
 class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
   final AppDatabase _db;
@@ -23,7 +23,7 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
     try {
       return await _dao.getAllInventory();
     } catch (e) {
-      developer.log('InventoryLocal: DAO getAllInventory failed, falling back to raw fetch e=$e', name: 'inventory_local', error: e);
+      // DAO failed, falling back to raw fetch
       final rows = await _db.customSelect('SELECT id, product_id, warehouse_id, quantity, updated_at FROM inventory').get();
       final List<InventoryData> mapped = [];
       for (final r in rows) {
@@ -44,7 +44,7 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
           }
           mapped.add(InventoryData(id: id, productId: productId, warehouseId: warehouseId, quantity: qty, updatedAt: updatedAt));
         } catch (e2) {
-          developer.log('InventoryLocal: failed mapping raw row err=$e2', name: 'inventory_local', error: e2);
+          // skip malformed row
         }
       }
       return mapped;
@@ -66,7 +66,6 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
       final q = rows.first.data['quantity'];
       return q is int ? q : int.tryParse(q?.toString() ?? '') ?? 0;
     } catch (e) {
-      developer.log('InventoryLocal: getInventoryQuantity error=$e', name: 'inventory_local', error: e);
       return 0;
     }
   }
@@ -91,7 +90,6 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
       await _db.customStatement('INSERT OR REPLACE INTO inventory (id, product_id, warehouse_id, quantity, updated_at) VALUES (?, ?, ?, ?, ?)', [insertId, pid, wid, quantity, nowEpoch]);
       return insertId;
     } catch (e) {
-      developer.log('InventoryLocal: upsertInventoryQuantity error=$e', name: 'inventory_local', error: e);
       rethrow;
     }
   }
@@ -103,8 +101,7 @@ class InventoryLocalDataSourceImpl implements InventoryLocalDataSource {
   Future<void> deleteInventory(String id) async {
     try {
   await (_db.delete(_db.inventory)..where((t) => t.id.equals(id))).go();
-    } catch (e, st) {
-      developer.log('InventoryLocal: delete exception id=$id error=$e', name: 'inventory_local', error: e, stackTrace: st);
+    } catch (e) {
       rethrow;
     }
   }

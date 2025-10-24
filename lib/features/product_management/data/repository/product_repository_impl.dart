@@ -5,7 +5,7 @@ import '../../../../core/data/datasources/products_local_data_source.dart';
 import '../../../../core/data/datasources/products_remote_data_source.dart';
 import '../../../../core/data/sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 
 class ProductRepositoryImpl implements ProductRepository {
   final ProductsLocalDataSource local;
@@ -22,7 +22,6 @@ class ProductRepositoryImpl implements ProductRepository {
 
   Future<Either<Failure, bool>> createProduct(dynamic p) async {
     try {
-      developer.log('product:create - inserting local: ${p.id} ${p.name}', name: 'product_repository');
       await local.insertOrUpdateProduct(p);
       final connRaw = await connectivity.checkConnectivity();
       final connStr = connRaw.toString().toLowerCase();
@@ -40,11 +39,11 @@ class ProductRepositoryImpl implements ProductRepository {
           }
           try {
             await syncService.syncLocalToRemote();
-          } catch (e, st) {
-            developer.log('product:create - sync failed: $e', name: 'product_repository', error: e, stackTrace: st);
-          }
+          } catch (e) {
+            // sync failed
+           }
         } catch (e) {
-          developer.log('product:create - remote exception: $e', name: 'product_repository', error: e);
+          // remote exception ignored
         }
       }
       return Right(true);

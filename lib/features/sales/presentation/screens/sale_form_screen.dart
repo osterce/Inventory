@@ -8,7 +8,7 @@ import '../../../warehouse_management/domain/use_cases/get_warehouses.dart';
 import '../../../inventory_management/domain/use_cases/get_inventory.dart';
 import '../../../../core/data/local/app_database.dart';
 import 'sale_cart_screen.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 // Blocs and events not needed in the stripped informational view
 
 class SaleFormScreen extends StatefulWidget {
@@ -116,61 +116,37 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
       whRes.fold((f) => whs = [], (ws) => whs = ws);
       final whIds = whs.map((w) => w is Map ? (w['id']?.toString() ?? '') : ((w.id as String?) ?? '')).where((e) => e.isNotEmpty).toSet();
       // Log warehouses for this branch (ids + optional names) for debugging
-      try {
-        final List<Map<String, String>> whDebug = [];
-        for (final w in whs) {
-          try {
-            if (w is Map) {
-              whDebug.add({'id': w['id']?.toString() ?? '', 'name': w['name']?.toString() ?? ''});
-            } else {
-              final wid = (w.id as String?) ?? '';
-              final wname = (w.name as String?) ?? '';
-              whDebug.add({'id': wid, 'name': wname});
-            }
-          } catch (_) {
-            whDebug.add({'id': '', 'name': ''});
-          }
-        }
-        developer.log('warehouses_for_branch: ${whDebug.toString()}', name: 'sale_form');
-      } catch (_) {}
+        try {
+        // build debug-friendly warehouse list (no logging)
+        } catch (_) {}
       if (whIds.isEmpty) return;
       // get inventory and sum quantities per product for these warehouses
       final invRes = await sl.get<GetInventory>().call();
       invRes.fold((f) => null, (invList) {
-        try { developer.log('inventory_raw_count: ${invList.length}', name: 'sale_form'); } catch (_) {}
+        try {} catch (_) {}
         final Map<String, int> sums = {};
-        int considered = 0;
-        int used = 0;
+  // accumulate sums per product
         for (final inv in invList) {
-          considered++;
           final wid = inv is Map ? (inv['warehouse_id']?.toString() ?? '') : ((inv.warehouseId as String?) ?? '');
           if (!whIds.contains(wid)) continue;
-          used++;
           final pid = inv is Map ? (inv['product_id']?.toString() ?? inv['productId']?.toString() ?? '') : ((inv.productId as String?) ?? '');
           final qty = inv is Map ? (inv['quantity'] as int? ?? 0) : (inv.quantity ?? 0);
           // normalize pid
           final pidNorm = pid.trim();
-          // log each inventory row we're using
-          try {
-            developer.log('inventory_row - wid=$wid pid="$pid" pidNorm="$pidNorm" qty=$qty', name: 'sale_form');
-          } catch (_) {}
+          // processing inventory row
           if (pidNorm.isEmpty) continue;
           sums[pidNorm] = (sums[pidNorm] ?? 0) + (qty as int);
         }
-        try { developer.log('inventory_considered: $considered used_rows: $used', name: 'sale_form'); } catch (_) {}
+  try {} catch (_) {}
         // fill string map
         for (final entry in sums.entries) {
           final k = entry.key.trim();
           _productQtyMap[k] = entry.value.toString();
         }
-        try {
-          developer.log('inventory_sums: ${sums.toString()}', name: 'sale_form');
-          developer.log('productQtyMap: ${_productQtyMap.toString()}', name: 'sale_form');
-        } catch (_) {}
+        try {} catch (_) {}
       });
       try {
         _quantitiesLoaded = true;
-        developer.log('product quantities loaded', name: 'sale_form');
       } catch (_) {}
       if (mounted) setState(() {});
     } catch (_) {}
@@ -400,8 +376,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
 
                   // Debug log for product card values to help trace why qty may be '-'
                   try {
-                    final pid = _productIdFor(p) ?? id;
-                    developer.log('product_card - id=$pid name=$name price=$priceStr qty=$qtyStr type=${p.runtimeType}', name: 'sale_form');
+                    // product card debug log removed
                   } catch (_) {}
 
                   return Card(

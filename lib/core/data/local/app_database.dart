@@ -7,7 +7,7 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -141,6 +141,12 @@ class AppDatabase extends _$AppDatabase {
               );''');
             } catch (_) {}
           }
+          // If upgrading to schema 12, add payment_method to sales
+          if (from < 12) {
+            try {
+              await customStatement("ALTER TABLE sales ADD COLUMN payment_method TEXT");
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -218,7 +224,8 @@ class AppDatabase extends _$AppDatabase {
                 total REAL DEFAULT 0,
                 status TEXT DEFAULT 'draft',
                 created_at TEXT,
-                updated_at TEXT
+                updated_at TEXT,
+                payment_method TEXT
               );''');
           } catch (_) {}
           try {

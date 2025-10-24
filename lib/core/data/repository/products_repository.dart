@@ -2,7 +2,6 @@ import '../datasources/products_local_data_source.dart';
 import '../datasources/products_remote_data_source.dart';
 import '../sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
 import '../../error/failure.dart';
 import 'package:dartz/dartz.dart';
 
@@ -30,7 +29,6 @@ class ProductsRepositoryImpl implements ProductsRepository {
   @override
   Future<Either<Failure, bool>> createProduct(dynamic p) async {
     try {
-      developer.log('product:create - inserting local: ${p.id} ${p.name}', name: 'product_repository');
       await local.insertOrUpdateProduct(p);
       final connRaw = await (connectivity?.checkConnectivity() ?? Future.value(null));
       final connStr = connRaw?.toString().toLowerCase() ?? 'none';
@@ -54,11 +52,11 @@ class ProductsRepositoryImpl implements ProductsRepository {
           }
           try {
             await syncService?.syncLocalToRemote();
-          } catch (e, st) {
-            developer.log('product:create - sync failed: $e', name: 'product_repository', error: e, stackTrace: st);
+          } catch (e) {
+            // sync failed
           }
         } catch (e) {
-          developer.log('product:create - remote exception: $e', name: 'product_repository', error: e);
+          // remote exception ignored
         }
       }
       return Right(true);
@@ -105,7 +103,7 @@ class ProductsRepositoryImpl implements ProductsRepository {
             await syncService?.syncLocalToRemote();
           } catch (_) {}
         } catch (e) {
-          developer.log('product:update - remote exception: $e', name: 'product_repository', error: e);
+          // remote exception ignored
         }
       }
       return Right(true);

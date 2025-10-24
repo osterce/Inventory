@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/entities/warehouse.dart' as domain;
-import 'dart:developer' as developer;
+// developer logs removed
 
 abstract class WarehouseRemoteDataSource {
   Future<Map<String, dynamic>?> createWarehouse(domain.Warehouse wh, {List<String>? branchIds});
@@ -29,9 +29,7 @@ class WarehouseRemoteDataSourceImpl implements WarehouseRemoteDataSource {
         'created_at': wh.createdAt?.toIso8601String() ?? nowIso,
         'updated_at': wh.updatedAt?.toIso8601String() ?? nowIso,
       };
-      developer.log('warehouse_remote:create - payload: $payload', name: 'warehouse_remote');
   final res = await client.from(table).insert(payload).select();
-      developer.log('warehouse_remote:create - supabase response raw: $res', name: 'warehouse_remote');
       dynamic data;
       try {
         if ((res as dynamic).length != null && (res as dynamic).length > 0) {
@@ -42,28 +40,22 @@ class WarehouseRemoteDataSourceImpl implements WarehouseRemoteDataSource {
       } catch (_) {
         data = null;
       }
-      if (data is Map<String, dynamic>) {
-        developer.log('warehouse_remote:create - returning row: $data', name: 'warehouse_remote');
+        if (data is Map<String, dynamic>) {
         // If branchIds were provided, insert mappings into the server-side
         // join table so the many-to-many relation exists on Supabase as well.
         if (branchIds != null && branchIds.isNotEmpty) {
           try {
             final mappingRows = branchIds.map((bid) => {'warehouse_id': data['id'], 'branch_id': bid}).toList();
-            // Insert mappings. If duplicates exist, Postgres will error; to
-            // be safe we ignore errors here (or you can delete existing
-            // mappings first). For creation the warehouse id is new so this
-            // should be safe.
+            // Insert mappings. If duplicates exist, Postgres will error; ignore errors here.
             await client.from('warehouse_branches').insert(mappingRows).select();
-            developer.log('warehouse_remote:create - inserted ${mappingRows.length} warehouse_branches rows', name: 'warehouse_remote');
           } catch (e) {
-            developer.log('warehouse_remote:create - failed to insert warehouse_branches: $e', name: 'warehouse_remote', error: e);
+            // ignore mapping insert failure
           }
         }
         return Map<String, dynamic>.from(data);
       }
       return null;
     } catch (e) {
-      developer.log('warehouse_remote:create - exception: $e', name: 'warehouse_remote', error: e);
       rethrow;
     }
   }
@@ -109,7 +101,6 @@ class WarehouseRemoteDataSourceImpl implements WarehouseRemoteDataSource {
         'updated_at': nowIso,
       };
   final res = await client.from(table).update(payload).eq('id', wh.id.toString()).select();
-      developer.log('warehouse_remote:update - payload updated_at: $nowIso', name: 'warehouse_remote');
       dynamic data;
       try {
         if ((res as dynamic).length != null && (res as dynamic).length > 0) {
@@ -129,10 +120,9 @@ class WarehouseRemoteDataSourceImpl implements WarehouseRemoteDataSource {
             if (branchIds.isNotEmpty) {
               final mappingRows = branchIds.map((bid) => {'warehouse_id': wh.id.toString(), 'branch_id': bid}).toList();
               await client.from('warehouse_branches').insert(mappingRows).select();
-              developer.log('warehouse_remote:update - replaced ${mappingRows.length} warehouse_branches rows', name: 'warehouse_remote');
             }
           } catch (e) {
-            developer.log('warehouse_remote:update - failed to replace warehouse_branches: $e', name: 'warehouse_remote', error: e);
+            // ignore mapping update failure
           }
         }
         return Map<String, dynamic>.from(data);

@@ -2,7 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'inventory_remote_data_source.dart';
 import '../local/app_database.dart' show InventoryData;
 
-import 'dart:developer' as developer;
+// developer logs removed
 
 class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
   final SupabaseClient _client;
@@ -35,7 +35,6 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
       if (list.isNotEmpty) return Map<String, dynamic>.from(list[0]);
       return null;
     } catch (e) {
-      developer.log('inventory_remote:create - exception: $e', name: 'inventory_remote', error: e);
       rethrow;
     }
   }
@@ -54,7 +53,6 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
       if (list.isNotEmpty) return Map<String, dynamic>.from(list[0]);
       return null;
     } catch (e) {
-      developer.log('inventory_remote:update - exception: $e', name: 'inventory_remote', error: e);
       rethrow;
     }
   }
@@ -66,7 +64,6 @@ class InventoryRemoteDataSourceImpl implements InventoryRemoteDataSource {
       // Pre-delete select to help debugging missing rows or RLS issues
   await _client.from(table).delete().eq('id', id).select();
     } catch (e) {
-      developer.log('inventory_remote:delete - exception: $e', name: 'inventory_remote', error: e);
       rethrow;
     }
   }

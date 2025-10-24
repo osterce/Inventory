@@ -7,7 +7,7 @@ import 'package:inventory/di.dart';
 import 'package:inventory/core/data/local/app_database.dart' as local_db;
 // centralized logger
 // import 'package:flutter/foundation.dart'; // unused
-import 'dart:developer' as developer;
+// developer logs removed
 
 class UserFormScreen extends StatefulWidget {
   final User? user;
@@ -155,8 +155,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   roleId: _selectedRoleId ?? '',
                   branchId: _selectedBranchId ?? '',
                 );
-                // Log payload and debug info
-                try { developer.log('UserForm: CreateUser payload id=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'user_form'); } catch (_) {}
+                // create user payload
                 
                 
                 bloc.add(CreateUserEvent(u, password: pwd));
@@ -169,7 +168,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                   roleId: _selectedRoleId ?? old.roleId,
                   branchId: _selectedBranchId ?? old.branchId,
                 );
-                try { developer.log('UserForm: UpdateUser payload id=${u.id} email=${u.email} role=${u.roleId} branch=${u.branchId}', name: 'user_form'); } catch (_) {}
+                // update user payload
                     bloc.add(UpdateUserEvent(u));
               }
               // If bloc never emits (shouldn't happen) the screen will remain until a result or back pressed.

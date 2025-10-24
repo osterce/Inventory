@@ -10,6 +10,7 @@ class Sale extends Equatable {
   final String status; // e.g. 'draft', 'confirmed'
   final String? createdAt;
   final String? updatedAt;
+  final String? paymentMethod;
   final List<SaleItem> items;
 
   const Sale({
@@ -21,6 +22,7 @@ class Sale extends Equatable {
     required this.status,
     this.createdAt,
     this.updatedAt,
+    this.paymentMethod,
     required this.items,
   });
 
@@ -33,6 +35,7 @@ class Sale extends Equatable {
     String? status,
     String? createdAt,
     String? updatedAt,
+    String? paymentMethod,
     List<SaleItem>? items,
   }) {
     return Sale(
@@ -44,6 +47,7 @@ class Sale extends Equatable {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       items: items ?? this.items,
     );
   }
@@ -56,6 +60,7 @@ class Sale extends Equatable {
       'warehouse_id': warehouseId,
       'total': total,
       'status': status,
+      'payment_method': paymentMethod,
       'created_at': createdAt,
       'updated_at': updatedAt,
       'items': items.map((i) => i.toMap()).toList(),
@@ -80,12 +85,13 @@ class Sale extends Equatable {
       status: m['status']?.toString() ?? 'draft',
       createdAt: m['created_at']?.toString(),
       updatedAt: m['updated_at']?.toString(),
+      paymentMethod: (m['payment_method'] ?? m['paymentMethod'])?.toString(),
       items: itemsList,
     );
   }
 
   @override
-  List<Object?> get props => [id, userId, branchId, warehouseId, total, status, createdAt, updatedAt, items.map((i) => i.toMap()).toList()];
+  List<Object?> get props => [id, userId, branchId, warehouseId, total, status, createdAt, updatedAt, paymentMethod, items.map((i) => i.toMap()).toList()];
 }
 
 class SaleItem {

@@ -5,7 +5,6 @@ import '../datasources/employees_remote_data_source.dart';
 import '../../error/failure.dart';
 import '../sync/sync_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
 
 abstract class EmployeesRepository {
   Future<void> init();
@@ -31,8 +30,7 @@ class EmployeesRepositoryImpl implements EmployeesRepository {
   @override
   Future<Either<Failure, bool>> createEmployee(Employee e) async {
     try {
-      developer.log('employee:create - inserting local: ${e.id} ${e.name}', name: 'employee_repository');
-      await local.insertOrUpdateEmployee(e);
+  await local.insertOrUpdateEmployee(e);
       final connRaw = await connectivity.checkConnectivity();
       final connStr = connRaw.toString().toLowerCase();
       final bool online = !connStr.contains('none');
@@ -56,11 +54,11 @@ class EmployeesRepositoryImpl implements EmployeesRepository {
           }
           try {
             await syncService.syncLocalToRemote();
-          } catch (ee, st) {
-            developer.log('employee:create - sync failed: $ee', name: 'employee_repository', error: ee, stackTrace: st);
+          } catch (ee) {
+            // ignore sync error
           }
         } catch (er) {
-          developer.log('employee:create - remote exception: $er', name: 'employee_repository', error: er);
+          // ignore remote exception
         }
       }
       return Right(true);

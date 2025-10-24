@@ -1,5 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 import '../../domain/entities/branch.dart' as domain;
 
 abstract class BranchRemoteDataSource {
@@ -70,32 +70,27 @@ class BranchRemoteDataSourceImpl implements BranchRemoteDataSource {
   Future<void> deleteBranch(String id) async {
     final table = _tableName();
     try {
-      developer.log('branch_remote:delete - attempting to delete branch id=$id', name: 'branch_remote');
       // Pre-check: does the row exist when queried with the same client?
       try {
-        final check = await client.from(table).select().eq('id', id);
-        developer.log('branch_remote:delete - pre-delete select result: $check', name: 'branch_remote');
+        await client.from(table).select().eq('id', id);
       } catch (e) {
-        developer.log('branch_remote:delete - pre-delete select failed: $e', name: 'branch_remote', error: e);
+        // pre-delete select failed
       }
       // First remove any many-to-many mappings referencing this branch on the server
       try {
-        final res2 = await client.from('warehouse_branches').delete().eq('branch_id', id).select();
-        developer.log('branch_remote:delete - warehouse_branches delete response: $res2', name: 'branch_remote');
+        await client.from('warehouse_branches').delete().eq('branch_id', id).select();
       } catch (e) {
-        developer.log('branch_remote:delete - failed to delete warehouse_branches for branch_id=$id : $e', name: 'branch_remote', error: e);
+        // failed to delete warehouse_branches
       }
       // Now delete the branch row itself
       final res = await client.from(table).delete().eq('id', id).select();
-      developer.log('branch_remote:delete - supabase response: $res', name: 'branch_remote');
-      // If supabase returned no deleted rows, surface a warning
+      // If supabase returned no deleted rows, ignore
       try {
         if ((res as List).isEmpty) {
-          developer.log('branch_remote:delete - warning: delete returned no rows for id=$id', name: 'branch_remote');
+          // no rows deleted
         }
       } catch (_) {}
     } catch (e) {
-      developer.log('branch_remote:delete - exception when deleting id=$id : $e', name: 'branch_remote', error: e);
       rethrow;
     }
   }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 import 'package:inventory/di.dart';
 import '../../../product_management/domain/use_cases/get_products.dart';
 import '../../../../core/data/local/app_database.dart' show Product;
@@ -93,16 +93,9 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       ),
       body: BlocListener<InventoryBloc, InventoryState>(
         listener: (context, state) {
-          // Log state transitions relevant to deletion for easier debugging
-          if (state is InventoryLoading) {
-            developer.log('Inventory: loading...', name: 'inventory');
-          } else if (state is InventoryOperationFailure) {
-            developer.log('Inventory: operation failure - ${state.message}', name: 'inventory', level: 900);
+          if (state is InventoryOperationFailure) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${state.message}')));
-          } else if (state is InventoryLoaded) {
-            developer.log('Inventory: loaded ${state.items.length} items', name: 'inventory');
           } else if (state is InventoryOperationSuccess) {
-            developer.log('Inventory: operation success', name: 'inventory');
             // Refresh list and show confirmation
             context.read<InventoryBloc>().add(LoadInventory());
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Item eliminado')));
@@ -255,7 +248,6 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                 ),
                               );
                               if (confirmed == true) {
-                                developer.log('Attempting to delete inventory id=$idStr', name: 'inventory', level: 800);
                                 bloc.add(DeleteInventoryEvent(idStr));
                               }
                             },

@@ -4,7 +4,6 @@ import '../sync/sync_service.dart';
 import 'package:dartz/dartz.dart';
 import '../../error/failure.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
 import '../local/app_database.dart' show InventoryData;
 
 abstract class InventoryRepository {
@@ -75,20 +74,15 @@ class InventoryRepositoryImpl implements InventoryRepository {
           final inventory = InventoryData(id: id, productId: productId, warehouseId: warehouseId, quantity: qty, updatedAt: parsed);
           try {
             await local.insertOrUpdateInventory(inventory);
-            if (parsed == null) {
-              developer.log('inventory_repository: normalized updated_at -> NULL for id=$id', name: 'inventory_repository');
-            } else {
-              developer.log('inventory_repository: normalized updated_at -> ${parsed.toIso8601String()} for id=$id', name: 'inventory_repository');
-            }
           } catch (e) {
-            developer.log('inventory_repository: failed upserting normalized inventory id=$id err=$e', name: 'inventory_repository', error: e);
+            // ignore upsert error
           }
-        } catch (e, st) {
-          developer.log('inventory_repository: normalize row failed err=$e', name: 'inventory_repository', error: e, stackTrace: st);
+  } catch (e) {
+          // ignore row normalization error
         }
       }
-    } catch (e, st) {
-      developer.log('inventory_repository: normalize migration failed err=$e', name: 'inventory_repository', error: e, stackTrace: st);
+  } catch (e) {
+      // normalize migration failed
     }
 
     // Cleanup orphan inventory rows (created by previous buggy flows that inserted empty rows)
@@ -105,31 +99,29 @@ class InventoryRepositoryImpl implements InventoryRepository {
           // If pid/wid are strings, check emptiness; otherwise log and skip.
           if (pid is String && wid is String) {
             if (pid.trim().isEmpty || wid.trim().isEmpty) {
-              try {
+                  try {
                 if (id.isNotEmpty) {
                   await local.deleteInventory(id);
-                  developer.log('inventory_repository: deleted orphan inventory id=$id', name: 'inventory_repository');
                 }
-              } catch (e, st) {
-                developer.log('inventory_repository: failed deleting id=$id error=$e', name: 'inventory_repository', error: e, stackTrace: st);
+              } catch (e) {
+                // ignore delete error
               }
             }
           } else {
-            developer.log('inventory_repository: skipping malformed raw inventory id=$id pid_type=${pid.runtimeType} wid_type=${wid.runtimeType} pid_val=${pid?.toString()}', name: 'inventory_repository');
+            // skipping malformed raw inventory
           }
-        } catch (e, st) {
-          developer.log('inventory_repository: cleanup raw row error err=$e', name: 'inventory_repository', error: e, stackTrace: st);
+  } catch (e) {
+          // ignore cleanup row error
         }
       }
-    } catch (e, st) {
-      developer.log('inventory_repository: cleanup error $e', name: 'inventory_repository', error: e, stackTrace: st);
+  } catch (e) {
+      // cleanup error
     }
   }
 
   @override
   Future<Either<Failure, bool>> createInventory(InventoryData i) async {
     try {
-  developer.log('inventory:create - inserting local: ${i.id}', name: 'inventory_repository');
       await local.insertOrUpdateInventory(i);
       final connRaw = await (connectivity?.checkConnectivity() ?? Future.value(null));
       final connStr = connRaw?.toString().toLowerCase() ?? 'none';
@@ -158,7 +150,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       // to a raw fetch and map defensively to InventoryData so the app can
       // continue operating.
       try {
-        developer.log('inventory_repository: getAllInventory drift failed, falling back to raw fetch e=$e', name: 'inventory_repository', error: e);
+  // drift failed, falling back to raw fetch
         final raw = await local.getAllInventoryRaw();
         final List<InventoryData> mapped = [];
         DateTime? tryParseUpdatedAt(dynamic rawVal) {
@@ -210,8 +202,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
               continue;
             }
             mapped.add(InventoryData(id: id, productId: productId, warehouseId: warehouseId, quantity: qty, updatedAt: updatedAt));
-          } catch (e2, st2) {
-            developer.log('inventory_repository: failed mapping raw row err=$e2', name: 'inventory_repository', error: e2, stackTrace: st2);
+          } catch (e2) {
             // skip row
           }
         }
@@ -238,21 +229,15 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<Either<Failure, bool>> deleteInventory(String id) async {
     try {
-      developer.log('inventory_repository: delete start id=$id', name: 'inventory_repository');
-      // Delete locally first
       try {
         await local.deleteInventory(id);
-        developer.log('inventory_repository: local delete succeeded id=$id', name: 'inventory_repository');
-      } catch (e, st) {
-        developer.log('inventory_repository: local delete failed id=$id error=$e', name: 'inventory_repository', error: e, stackTrace: st);
-        // proceed to try remote delete as fallback
+  } catch (e) {
+        // ignore local delete error
       }
-      // Then try remote delete
       try {
         await remote.deleteInventory(id);
-        developer.log('inventory_repository: remote delete requested id=$id', name: 'inventory_repository');
-      } catch (e, st) {
-        developer.log('inventory_repository: remote delete failed id=$id error=$e', name: 'inventory_repository', error: e, stackTrace: st);
+  } catch (e) {
+        // ignore remote delete error
       }
       return Right(true);
     } catch (e) {

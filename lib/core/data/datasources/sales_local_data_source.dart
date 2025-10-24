@@ -1,4 +1,5 @@
 // Import trimmed to only required libs
+
 import '../../domain/entities/sale.dart';
 import '../local/app_database.dart';
 
@@ -52,7 +53,10 @@ class SalesLocalDataSource {
     final branchId = (map['branch_id'] as String).replaceAll("'", "''");
     final warehouseId = (map['warehouse_id'] as String).replaceAll("'", "''");
 
-    final sql = "INSERT OR REPLACE INTO sales (id, user_id, branch_id, warehouse_id, total, status, created_at, updated_at) VALUES ('$id', '$userId', '$branchId', '$warehouseId', $total, '$status', $createdAt, $updatedAt);";
+  final paymentMethod = (map['payment_method'] as String?)?.replaceAll("'", "''") ?? (map['paymentMethod'] as String?)?.replaceAll("'", "''");
+  final paymentSql = paymentMethod != null ? "'$paymentMethod'" : 'NULL';
+
+  final sql = "INSERT OR REPLACE INTO sales (id, user_id, branch_id, warehouse_id, total, status, payment_method, created_at, updated_at) VALUES ('$id', '$userId', '$branchId', '$warehouseId', $total, '$status', $paymentSql, $createdAt, $updatedAt);";
     try {
       await db.customStatement(sql);
       // Insert items
@@ -64,9 +68,13 @@ class SalesLocalDataSource {
         final itemSql = "INSERT OR REPLACE INTO sale_items (sale_id, product_id, quantity, price) VALUES ('$id', '$pid', $qty, $price);";
         try {
           await db.customStatement(itemSql);
-        } catch (_) {}
+        } catch (e) {
+          // ignore item insert error
+        }
       }
-    } catch (_) {}
+    } catch (e) {
+      rethrow;
+    }
   }
 
   Future<void> deleteSale(String id) async {

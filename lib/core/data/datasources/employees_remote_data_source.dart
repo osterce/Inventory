@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../local/app_database.dart' show Employee;
-import 'dart:developer' as developer;
+// developer logs removed
 
 abstract class EmployeesRemoteDataSource {
   Future<Map<String, dynamic>?> createEmployee(Employee e);
@@ -30,8 +30,7 @@ class EmployeesRemoteDataSourceImpl implements EmployeesRemoteDataSource {
         'created_at': e.createdAt?.toIso8601String() ?? nowIso,
         'updated_at': e.updatedAt?.toIso8601String() ?? nowIso,
       };
-      developer.log('employees_remote:create - payload: $payload', name: 'employees_remote');
-      final res = await client.from(table).insert(payload).select();
+  final res = await client.from(table).insert(payload).select();
       dynamic data;
       try {
           if ((res as dynamic).length != null && (res as dynamic).length > 0) {
@@ -45,7 +44,6 @@ class EmployeesRemoteDataSourceImpl implements EmployeesRemoteDataSource {
       if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
       return null;
     } catch (e) {
-      developer.log('employees_remote:create - exception: $e', name: 'employees_remote', error: e);
       rethrow;
     }
   }

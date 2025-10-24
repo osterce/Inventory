@@ -1,5 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:developer' as developer;
 import '../../domain/entities/sale.dart';
 
 /// Remote datasource for sales using Supabase/PostgREST
@@ -27,11 +26,8 @@ class SalesRemoteDataSource {
     // sending explicit null which would violate NOT NULL constraints.
     saleMap.removeWhere((k, v) => v == null);
   try {
-    try { developer.log('SalesRemote: upsert sales payload=${saleMap.toString()}', name: 'sales_remote'); } catch(_) {}
-    final resp = await client.from('sales').upsert(saleMap).select();
-    try { developer.log('SalesRemote: upsert sales resp=${resp.toString()}', name: 'sales_remote'); } catch(_) {}
+  await client.from('sales').upsert(saleMap).select();
   } catch (e) {
-    try { developer.log('SalesRemote: upsert sales error=$e', name: 'sales_remote', error: e); } catch(_) {}
     rethrow;
   }
     // Upsert items separately
@@ -47,11 +43,8 @@ class SalesRemoteDataSource {
         }
         map.removeWhere((k, v) => v == null);
         try {
-          try { developer.log('SalesRemote: upsert sale_item payload=${map.toString()}', name: 'sales_remote'); } catch(_) {}
-          final r2 = await client.from('sale_items').upsert(map).select();
-          try { developer.log('SalesRemote: upsert sale_item resp=${r2.toString()}', name: 'sales_remote'); } catch(_) {}
+          await client.from('sale_items').upsert(map).select();
         } catch (e) {
-          try { developer.log('SalesRemote: upsert sale_item error=$e', name: 'sales_remote', error: e); } catch(_) {}
           rethrow;
         }
       }

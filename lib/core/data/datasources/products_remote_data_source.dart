@@ -1,5 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:developer' as developer;
+// developer logs removed
 import '../local/app_database.dart' show Product;
 
 abstract class ProductsRemoteDataSource {
@@ -30,9 +30,7 @@ class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
         'created_at': p.createdAt?.toIso8601String() ?? nowIso,
         'updated_at': p.updatedAt?.toIso8601String() ?? nowIso,
       };
-      developer.log('products_remote:create - payload: $payload', name: 'products_remote');
-      final res = await client.from(table).insert(payload).select();
-      developer.log('products_remote:create - supabase response raw: $res', name: 'products_remote');
+  final res = await client.from(table).insert(payload).select();
       dynamic data;
       try {
         if ((res as dynamic).length != null && (res as dynamic).length > 0) {
@@ -46,7 +44,6 @@ class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
       if (data is Map<String, dynamic>) return Map<String, dynamic>.from(data);
       return null;
     } catch (e) {
-      developer.log('products_remote:create - exception: $e', name: 'products_remote', error: e);
       rethrow;
     }
   }

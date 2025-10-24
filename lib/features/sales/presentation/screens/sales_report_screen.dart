@@ -176,6 +176,7 @@ class SalesReportDetailScreen extends StatelessWidget {
               Text('Usuario: ${s['user_name'] ?? s['user_id'] ?? ''}'),
               Text('Sucursal: ${s['branch_name'] ?? s['branch_id'] ?? ''}'),
               Text('Almacén: ${s['warehouse_name'] ?? s['warehouse_id'] ?? ''}'),
+              Text('Método de pago: ${s['payment_method'] ?? s['paymentMethod'] ?? 'Desconocido'}'),
               Text('Fecha: $formatted'),
               const SizedBox(height: 12),
               const Text('Items:'),

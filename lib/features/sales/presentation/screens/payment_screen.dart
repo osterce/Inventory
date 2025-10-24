@@ -4,6 +4,7 @@ import '../../../../di.dart';
 import '../../../sales/domain/use_cases/create_sale.dart';
 import 'package:flutter/services.dart';
 import '../../../product_management/domain/use_cases/get_products.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class PaymentScreen extends StatefulWidget {
   final List<SaleItem> items;
@@ -66,32 +67,154 @@ class _PaymentScreenState extends State<PaymentScreen> {
       warehouseId: warehouseId,
       total: total,
       status: 'confirmed',
+      paymentMethod: _method,
       items: widget.items,
     );
-
     setState(() => _working = true);
     try {
       final res = await sl.get<CreateSale>().call(sale);
+      if (!mounted) {
+        setState(() => _working = false);
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      var success = false;
+      String? errorMessage;
       res.fold((f) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: ${(f as dynamic).message ?? f}')));
+        errorMessage = (f as dynamic).message?.toString() ?? f.toString();
       }, (r) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Venta creada correctamente')));
-        // Navigate to Home and clear navigation stack so user returns to the main screen
-        try {
-          Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
-        } catch (_) {
-          try {
-            Navigator.of(context).pop();
-            Navigator.of(context).pop();
-          } catch (_) {}
-        }
+        success = true;
       });
+      if (errorMessage != null) {
+        messenger.showSnackBar(SnackBar(content: Text('Error: $errorMessage')));
+      }
+      if (success) {
+  messenger.showSnackBar(const SnackBar(content: Text('Venta creada correctamente')));
+  _showSuccessAndClose();
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(SnackBar(content: Text('Error: $e')));
     } finally {
       if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _verifyQrAndPay() async {
+    // validate required metadata first
+    if (widget.userId == null || widget.branchId == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Usuario o sucursal no definidos')));
+      return;
+    }
+    final warehouseId = widget.warehouseId;
+    if (warehouseId == null || warehouseId.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Almacén no definido')));
+      return;
+    }
+
+    setState(() => _working = true);
+    try {
+      // simulate verification delay
+      await Future.delayed(const Duration(seconds: 1));
+
+      final total = widget.items.fold<double>(0.0, (p, e) => p + (e.price * e.quantity));
+      final sale = Sale(
+        id: _saleId,
+        userId: widget.userId!,
+        branchId: widget.branchId!,
+        warehouseId: warehouseId,
+        total: total,
+        status: 'confirmed',
+        paymentMethod: _method,
+        items: widget.items,
+      );
+
+      final res = await sl.get<CreateSale>().call(sale);
+      if (!mounted) {
+        setState(() => _working = false);
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      var success = false;
+      String? errorMessage;
+      res.fold((f) {
+        errorMessage = (f as dynamic).message?.toString() ?? f.toString();
+      }, (r) {
+        success = true;
+      });
+      if (errorMessage != null) {
+        messenger.showSnackBar(SnackBar(content: Text('Error: $errorMessage')));
+      }
+      if (success) {
+  messenger.showSnackBar(const SnackBar(content: Text('Venta creada correctamente')));
+  _showSuccessAndClose();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(SnackBar(content: Text('Error: $e')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _showSuccessAndClose() async {
+    if (!mounted) return;
+    // show a dialog with an animated scale transition, don't await it yet
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierLabel: 'Pago exitoso',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 350),
+      pageBuilder: (ctx, a1, a2) {
+        // pageBuilder is required but we build in transitionBuilder
+        return const SizedBox.shrink();
+      },
+      transitionBuilder: (ctx, animation, secondaryAnimation, child) {
+        final scale = CurvedAnimation(parent: animation, curve: Curves.elasticOut).value;
+        return Center(
+          child: Opacity(
+            opacity: animation.value,
+            child: Transform.scale(
+              scale: scale,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.check_circle, size: 96, color: Colors.green),
+                    const SizedBox(height: 12),
+                    const Text('Pago Exitoso', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    // keep dialog visible for 1 second
+    await Future.delayed(const Duration(seconds: 1));
+
+    // dismiss dialog and navigate home
+    if (!mounted) return;
+    try {
+      Navigator.of(context).pop(); // dismiss success dialog
+    } catch (_) {}
+    await Future.delayed(const Duration(milliseconds: 100));
+    if (!mounted) return;
+    try {
+      Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+    } catch (_) {
+      if (!mounted) return;
+      try {
+        Navigator.of(context).pop();
+        Navigator.of(context).pop();
+      } catch (_) {}
     }
   }
 
@@ -126,7 +249,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       Text('${lineTotal.toStringAsFixed(2)} Bs.-', style: const TextStyle(fontWeight: FontWeight.w600)),
                     ]),
                   );
-                }).toList(),
+                }),
                 const Divider(),
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [Text('Total: ${total.toStringAsFixed(2)} Bs.-', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))]),
               ]),
@@ -210,25 +333,44 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade300), borderRadius: BorderRadius.circular(8)),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.qr_code, size: 72, color: Colors.black54),
-                    const SizedBox(height: 12),
-                    SelectableText('$_saleId|${total.toStringAsFixed(2)}', textAlign: TextAlign.center),
-                    const SizedBox(height: 8),
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        final payload = '$_saleId|${total.toStringAsFixed(2)}';
-                        await Clipboard.setData(ClipboardData(text: payload));
-                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payload copiado')));
-                      },
-                      icon: const Icon(Icons.copy),
-                      label: const Text('Copiar código'),
-                    )
+                    // Render QR image for payload
+                    Builder(builder: (ctx) {
+                      final payload = '$_saleId|${total.toStringAsFixed(2)}';
+                      return Column(children: [
+                        QrImageView(
+                          data: payload,
+                          size: 180,
+                          gapless: false,
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await Clipboard.setData(ClipboardData(text: payload));
+                            if (!mounted) return;
+                            messenger.showSnackBar(const SnackBar(content: Text('Payload copiado')));
+                          },
+                          icon: const Icon(Icons.copy),
+                          label: const Text('Copiar código'),
+                        )
+                      ]);
+                    }),
                   ]),
                 ),
               ),
             ),
             const SizedBox(height: 12),
             const Text('Escanee el código QR para completar el pago'),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), backgroundColor: Colors.blueGrey.shade700, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+                onPressed: _working ? null : _verifyQrAndPay,
+                icon: _working ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.check, color: Colors.white),
+                label: _working ? const Text('Verificando...', style: TextStyle(color: Colors.white)) : const Text('Verificar Pago QR', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              ),
+            ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,

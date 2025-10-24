@@ -5,7 +5,6 @@ import '../sync/sync_service.dart';
 import 'package:dartz/dartz.dart';
 import '../../error/failure.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'dart:developer' as developer;
 import '../../domain/entities/sale.dart';
 
 abstract class SalesRepository {
@@ -30,14 +29,14 @@ class SalesRepositoryImpl implements SalesRepository {
     try {
       // allow local/remote to prepare (if needed)
     } catch (e) {
-      developer.log('sales_repository:init error $e', name: 'sales_repository', error: e);
+      // init error ignored
     }
   }
 
   @override
   Future<Either<Failure, bool>> createSale(Sale s) async {
     try {
-      developer.log('sales:create - inserting local: ${s.id}', name: 'sales_repository');
+      // creating sale locally
       // validate stock before inserting using local datasource helper
       for (final item in s.items) {
         final available = await inventoryLocal.getInventoryQuantity(item.productId, s.warehouseId);
@@ -47,18 +46,15 @@ class SalesRepositoryImpl implements SalesRepository {
       }
 
   await local.insertOrUpdateSale(s);
-  try { developer.log('sales_repository: local sale row inserted id=${s.id} payload=${s.toMap().toString()}', name: 'sales_repository'); } catch (_) {}
       // Deduct stock locally immediately so a subsequent sync will push the
       // updated quantities to the remote inventory table.
       for (final item in s.items) {
         try {
           final available = await inventoryLocal.getInventoryQuantity(item.productId, s.warehouseId);
-          developer.log('sales_repository: available before deduction for product=${item.productId} = $available', name: 'sales_repository');
           final newQty = (available - item.quantity).clamp(0, 1 << 30);
-          final rowId = await inventoryLocal.upsertInventoryQuantity(item.productId, s.warehouseId, newQty);
-          developer.log('sales_repository: updated existing inventory id=$rowId for product=${item.productId} newQty=$newQty', name: 'sales_repository');
+          await inventoryLocal.upsertInventoryQuantity(item.productId, s.warehouseId, newQty);
         } catch (e) {
-          developer.log('sales_repository: stock deduction failed $e', name: 'sales_repository', error: e);
+          // ignore stock deduction error
         }
       }
 
@@ -67,17 +63,14 @@ class SalesRepositoryImpl implements SalesRepository {
       final bool online = !connStr.contains('none');
       if (online) {
         try {
-          try { developer.log('sales_repository: attempting remote insert for id=${s.id} payload=${s.toMap().toString()}', name: 'sales_repository'); } catch (_) {}
           await remote.insertOrUpdateSale(s);
-          try { developer.log('sales_repository: remote insert succeeded id=${s.id}', name: 'sales_repository'); } catch (_) {}
           try {
             await syncService?.syncLocalToRemote();
           } catch (e) {
-            developer.log('sales_repository: syncLocalToRemote after sale insert failed $e', name: 'sales_repository', error: e);
+            // ignore sync failure here
           }
         } catch (e) {
-          developer.log('sales_repository: remote insert failed $e', name: 'sales_repository', error: e);
-          try { developer.log('sales_repository: sale will remain local and be retried by syncService for id=${s.id}', name: 'sales_repository'); } catch (_) {}
+          // remote insert failed; will be retried by background sync
         }
       }
 
@@ -113,16 +106,15 @@ class SalesRepositoryImpl implements SalesRepository {
   @override
   Future<Either<Failure, bool>> deleteSale(String id) async {
     try {
-      developer.log('sales_repository: delete start id=$id', name: 'sales_repository');
       try {
         await local.deleteSale(id);
-      } catch (e, st) {
-        developer.log('sales_repository: local delete failed id=$id error=$e', name: 'sales_repository', error: e, stackTrace: st);
+      } catch (e) {
+        // ignore local delete error
       }
       try {
         await remote.deleteSale(id);
-      } catch (e, st) {
-        developer.log('sales_repository: remote delete failed id=$id error=$e', name: 'sales_repository', error: e, stackTrace: st);
+      } catch (e) {
+        // ignore remote delete error
       }
       return Right(true);
     } catch (e) {
