@@ -327,6 +327,8 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
             // Insert transfer record into DB
             try {
               final db = sl.get<AppDatabase>();
+              final supa = sl.get<SupabaseClient>();
+              final currentUserId = supa.auth.currentUser?.id;
               final transferRecordId = DateTime.now().millisecondsSinceEpoch.toString();
               await db.insertTransferRaw({
                 'id': transferRecordId,
@@ -334,7 +336,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                 'from_warehouse_id': currentWarehouse,
                 'to_warehouse_id': destWarehouseId,
                 'quantity': transferQty,
-                'user_id': null,
+                'user_id': currentUserId,
                 'created_at': DateTime.now().toIso8601String(),
               });
               // Try to push the transfer to Supabase immediately
@@ -361,7 +363,7 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                       if (remoteId != null && remoteId.isNotEmpty) {
                         try {
                           // update local transfers row to store remote_id for reconciliation
-                          await db.customStatement('UPDATE transfers SET remote_id = ? WHERE id = ?', [remoteId, transferRecordId]);
+                          await db.customStatement('UPDATE transfers SET remote_id = ?, user_id = ? WHERE id = ?', [remoteId, currentUserId, transferRecordId]);
                         } catch (_) {}
                       }
                     }
