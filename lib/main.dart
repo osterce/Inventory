@@ -16,12 +16,10 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Use MultiBlocProvider so we can easily add more blocs
     return MultiBlocProvider(
       providers: [
         BlocProvider<LoginBloc>(create: (_) => sl.get<LoginBloc>()),
         BlocProvider<AuthBloc>(create: (_) => sl.get<AuthBloc>()),
-        // add more BlocProviders here when new blocs are registered in DI
       ],
       child: const AppNavigator(),
     );

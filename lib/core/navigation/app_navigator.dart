@@ -52,6 +52,7 @@ class AppNavigator extends StatelessWidget {
         }
       },
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
         title: 'Inventory App',
         initialRoute: '/login',
