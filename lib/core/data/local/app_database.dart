@@ -3,11 +3,11 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses, Products, Inventory, Employees, EmployeeWarehouses, WarehouseBranches])
+@DriftDatabase(tables: [Users, Branches, AppTokens, Roles, UserBranches, Warehouses, Products, Inventory, Employees, EmployeeWarehouses, WarehouseBranches, Transfers])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -147,6 +147,22 @@ class AppDatabase extends _$AppDatabase {
               await customStatement("ALTER TABLE sales ADD COLUMN payment_method TEXT");
             } catch (_) {}
           }
+          // If upgrading to schema 13, create transfers table to record
+          // inventory movements between warehouses.
+          if (from < 13) {
+            try {
+              await customStatement('''CREATE TABLE IF NOT EXISTS transfers (
+                id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
+                from_warehouse_id TEXT NOT NULL,
+                to_warehouse_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                user_id TEXT,
+                remote_id TEXT,
+                created_at TEXT
+              );''');
+            } catch (_) {}
+          }
         },
         // Ensure critical columns exist even if the DB was copied or the app was
         // reinstalled without running migrations. This runs on every open and
@@ -236,6 +252,23 @@ class AppDatabase extends _$AppDatabase {
                 price REAL DEFAULT 0,
                 PRIMARY KEY (sale_id, product_id)
               );''');
+          } catch (_) {}
+          // Ensure transfers table exists on open as well
+          try {
+            await customStatement('''CREATE TABLE IF NOT EXISTS transfers (
+                id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
+                from_warehouse_id TEXT NOT NULL,
+                to_warehouse_id TEXT NOT NULL,
+                quantity INTEGER DEFAULT 0,
+                user_id TEXT,
+                remote_id TEXT,
+                created_at TEXT
+              );''');
+          } catch (_) {}
+          // If the transfers table existed from an older install, attempt to add remote_id column
+          try {
+            await customStatement('ALTER TABLE transfers ADD COLUMN remote_id TEXT');
           } catch (_) {}
           // If the join table is empty but the warehouses table still has
           // branch_id values (legacy), copy them over to the join table.
@@ -391,5 +424,21 @@ class AppDatabase extends _$AppDatabase {
     final bid = branchId.replaceAll("'", "''");
     final rows = await customSelect("SELECT w.* FROM warehouses w JOIN warehouse_branches wb ON w.id = wb.warehouse_id WHERE wb.branch_id = '$bid'").get();
     return rows.map((r) => r.data).toList();
+  }
+
+  // Transfers helper
+  Future<void> insertTransferRaw(Map<String, dynamic> row) async {
+    try {
+      final id = row['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString();
+      final productId = (row['product_id'] as String?)?.replaceAll("'", "''") ?? '';
+      final fromWid = (row['from_warehouse_id'] as String?)?.replaceAll("'", "''") ?? '';
+      final toWid = (row['to_warehouse_id'] as String?)?.replaceAll("'", "''") ?? '';
+      final quantity = (row['quantity'] is num) ? (row['quantity'] as num).toInt() : int.tryParse(row['quantity']?.toString() ?? '0') ?? 0;
+      final userId = (row['user_id'] as String?)?.replaceAll("'", "''") ?? '';
+      final remoteId = (row['remote_id'] as String?)?.replaceAll("'", "''") ?? '';
+      final createdAt = row['created_at'] != null ? (row['created_at'] as String) : null;
+      final sql = "INSERT INTO transfers (id, product_id, from_warehouse_id, to_warehouse_id, quantity, user_id, remote_id, created_at) VALUES ('$id', '$productId', '$fromWid', '$toWid', $quantity, ${userId.isNotEmpty ? "'$userId'" : 'NULL'}, ${remoteId.isNotEmpty ? "'$remoteId'" : 'NULL'}, ${createdAt != null ? "'$createdAt'" : 'NULL'});";
+      await customStatement(sql);
+    } catch (_) {}
   }
 }

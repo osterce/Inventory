@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:inventory/di.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../domain/use_cases/create_inventory.dart';
 import '../../domain/use_cases/update_inventory.dart';
 import '../../domain/use_cases/get_inventory.dart';
 import '../../presentation/bloc/inventory_bloc.dart';
 import '../../../product_management/domain/use_cases/get_products.dart';
-import '../../../../core/data/local/app_database.dart' show InventoryData, Product;
+import '../../../../core/data/local/app_database.dart' show InventoryData, Product, AppDatabase;
 import 'package:inventory/features/warehouse_management/domain/use_cases/get_warehouses.dart';
 import 'package:inventory/features/warehouse_management/domain/entities/warehouse.dart' as wh_entity;
 
@@ -197,6 +198,216 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
     if (mounted) setState(() => _saving = false);
   }
 
+  Future<void> _showTransferDialog() async {
+    // Only allow when editing an existing inventory item
+    if (widget.item == null) return;
+
+    // Resolve current item values
+    dynamic old = widget.item;
+    String currentWarehouse = '';
+    int currentQty = 0;
+    String productId = '';
+    String currentId = '';
+    if (old is InventoryData) {
+      currentWarehouse = old.warehouseId;
+      currentQty = old.quantity;
+      productId = old.productId;
+      currentId = old.id;
+    } else if (old is Map) {
+      currentWarehouse = (old['warehouse_id'] ?? old['warehouseId'] ?? '').toString();
+      currentQty = int.tryParse((old['quantity'] ?? '').toString()) ?? 0;
+      productId = (old['product_id'] ?? old['productId'] ?? '').toString();
+      currentId = (old['id'] ?? '').toString();
+    }
+    if (currentWarehouse.isEmpty) return;
+
+    // Prepare list of destination warehouses excluding current
+    final destOptions = _warehouses.where((w) => w.id != currentWarehouse).toList();
+    if (destOptions.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No hay otros almacenes disponibles para transferir')));
+      return;
+    }
+
+  String destWarehouseId = destOptions.first.id;
+    final qtyController = TextEditingController(text: currentQty > 0 ? '1' : '0');
+
+    
+
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) {
+      return AlertDialog(
+        title: const Text('Transferir inventario'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: destWarehouseId,
+            items: destOptions.map((w) => DropdownMenuItem(value: w.id, child: Text(w.name))).toList(),
+            onChanged: (v) {
+              if (v != null) destWarehouseId = v;
+            },
+            decoration: const InputDecoration(labelText: 'Almacén destino'),
+          ),
+          const SizedBox(height: 8),
+          TextField(controller: qtyController, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'Cantidad a transferir (max $currentQty)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Transferir')),
+        ],
+      );
+    });
+
+  if (confirmed != true) return;
+
+    final transferQty = int.tryParse(qtyController.text.trim()) ?? 0;
+    if (transferQty <= 0 || transferQty > currentQty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cantidad inválida para transferir')));
+      return;
+    }
+    if (destWarehouseId.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Seleccione un almacén destino')));
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      // Try to find an existing inventory record in the destination for same product
+      final invRes = await sl.get<GetInventory>().call();
+      InventoryData? destExisting;
+      String? destExistingId;
+      invRes.fold((f) {}, (list) {
+        for (final it in list) {
+          try {
+            if (it is InventoryData) {
+              if (it.productId == productId && it.warehouseId == destWarehouseId) {
+                destExisting = it;
+                destExistingId = it.id;
+                break;
+              }
+            } else if (it is Map) {
+              final pid = (it['product_id'] ?? it['productId'] ?? '').toString();
+              final wid = (it['warehouse_id'] ?? it['warehouseId'] ?? '').toString();
+              if (pid == productId && wid == destWarehouseId) {
+                destExistingId = (it['id'] ?? '').toString();
+                // We don't have a typed InventoryData, but we can read quantity
+                final q = int.tryParse((it['quantity'] ?? '').toString()) ?? 0;
+                destExisting = InventoryData(id: destExistingId ?? DateTime.now().millisecondsSinceEpoch.toString(), productId: pid, warehouseId: wid, quantity: q, updatedAt: DateTime.now());
+                break;
+              }
+            }
+          } catch (_) {}
+        }
+      });
+      if (destExisting != null) {
+        final de = destExisting!;
+        // Update existing destination record: increase quantity
+        final updatedDest = InventoryData(
+          id: de.id,
+          productId: de.productId,
+          warehouseId: de.warehouseId,
+          quantity: de.quantity + transferQty,
+          updatedAt: DateTime.now(),
+        );
+        
+        final updDestRes = await _updateInventory(updatedDest);
+        updDestRes.fold((f) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error actualizando inventario destino: ${f.toString()}')));
+          return;
+        }, (_) async {
+          // After destination updated, update source
+          final remaining = currentQty - transferQty;
+          
+          final updatedItem = InventoryData(id: currentId.isNotEmpty ? currentId : DateTime.now().millisecondsSinceEpoch.toString(), productId: productId, warehouseId: currentWarehouse, quantity: remaining, updatedAt: DateTime.now());
+          final updRes = await _updateInventory(updatedItem);
+          updRes.fold((f) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error actualizando inventario origen: ${f.toString()}')));
+          }, (_) async {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Transferencia completada')));
+            try {
+              sl.get<InventoryBloc>().add(LoadInventory());
+            } catch (_) {}
+            // Insert transfer record into DB
+            try {
+              final db = sl.get<AppDatabase>();
+              final transferRecordId = DateTime.now().millisecondsSinceEpoch.toString();
+              await db.insertTransferRaw({
+                'id': transferRecordId,
+                'product_id': productId,
+                'from_warehouse_id': currentWarehouse,
+                'to_warehouse_id': destWarehouseId,
+                'quantity': transferQty,
+                'user_id': null,
+                'created_at': DateTime.now().toIso8601String(),
+              });
+              // Try to push the transfer to Supabase immediately
+              try {
+                final supa = sl.get<SupabaseClient>();
+                final currentUserId = supa.auth.currentUser?.id;
+                // Don't send the local numeric id when the remote table expects uuid.
+                // Let Supabase generate the UUID primary key server-side.
+                final payload = {
+                  'product_id': productId,
+                  'from_warehouse_id': currentWarehouse,
+                  'to_warehouse_id': destWarehouseId,
+                  'quantity': transferQty,
+                  'user_id': currentUserId,
+                  'created_at': DateTime.now().toUtc().toIso8601String(),
+                };
+                try {
+                  final res = await supa.from('transfers').insert(payload).select();
+                  // If server returned the created row, persist to local transfers.remote_id
+                  try {
+                    if (res.isNotEmpty) {
+                      final created = res[0];
+                      final remoteId = created['id']?.toString();
+                      if (remoteId != null && remoteId.isNotEmpty) {
+                        try {
+                          // update local transfers row to store remote_id for reconciliation
+                          await db.customStatement('UPDATE transfers SET remote_id = ? WHERE id = ?', [remoteId, transferRecordId]);
+                        } catch (_) {}
+                      }
+                    }
+                  } catch (_) {}
+                } catch (_) {}
+              } catch (_) {}
+              if (!mounted) return;
+            } catch (_) {}
+            if (mounted) Navigator.of(context).pop(true);
+          });
+        });
+      } else {
+        // No existing destination record: create one
+        final newId = DateTime.now().millisecondsSinceEpoch.toString();
+        
+        final newItem = InventoryData(id: newId, productId: productId, warehouseId: destWarehouseId, quantity: transferQty, updatedAt: DateTime.now());
+        final createRes = await _createInventory(newItem);
+        createRes.fold((f) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error creando inventario destino: ${f.toString()}')));
+          debugPrint('Transfer: error creating destination inventory: ${f.toString()}');
+        }, (_) async {
+          
+          // Reduce quantity in source and update
+          final remaining = currentQty - transferQty;
+          
+          final updatedItem = InventoryData(id: currentId.isNotEmpty ? currentId : DateTime.now().millisecondsSinceEpoch.toString(), productId: productId, warehouseId: currentWarehouse, quantity: remaining, updatedAt: DateTime.now());
+          final updRes = await _updateInventory(updatedItem);
+          updRes.fold((f) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error actualizando inventario origen: ${f.toString()}')));
+          }, (_) {
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Transferencia completada')));
+            try {
+              sl.get<InventoryBloc>().add(LoadInventory());
+            } catch (_) {}
+            Navigator.of(context).pop(true);
+          });
+        });
+      }
+    } catch (e) {
+      debugPrint('Transfer: unexpected error: ${e.toString()}');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error transfiriendo: ${e.toString()}')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -224,7 +435,12 @@ class _InventoryFormScreenState extends State<InventoryFormScreen> {
                     validator: (v) => v == null || v.isEmpty ? 'Seleccione un almacén' : null,
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator() : const Text('Guardar')),
+                  Row(children: [
+                    Expanded(child: ElevatedButton(onPressed: _saving ? null : _save, child: _saving ? const CircularProgressIndicator() : const Text('Guardar'))),
+                    if (widget.item != null) const SizedBox(width: 8),
+                    if (widget.item != null)
+                      OutlinedButton(onPressed: _saving ? null : _showTransferDialog, child: const Text('Transferir'))
+                  ]),
                 ],
               ),
       ),

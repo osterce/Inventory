@@ -132,3 +132,17 @@ class WarehouseBranches extends Table {
   @override
   Set<Column> get primaryKey => {warehouseId, branchId};
 }
+
+/// Records transfers of product quantity between warehouses.
+class Transfers extends Table {
+  TextColumn get id => text()();
+  TextColumn get productId => text().named('product_id').references(Products, #id)();
+  TextColumn get fromWarehouseId => text().named('from_warehouse_id').references(Warehouses, #id)();
+  TextColumn get toWarehouseId => text().named('to_warehouse_id').references(Warehouses, #id)();
+  IntColumn get quantity => integer().withDefault(Constant(0))();
+  TextColumn get userId => text().named('user_id').nullable()();
+  DateTimeColumn get createdAt => dateTime().named('created_at').nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
