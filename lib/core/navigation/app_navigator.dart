@@ -30,6 +30,11 @@ import '../../features/sales/presentation/screens/sales_list_screen.dart';
 import '../../features/sales/presentation/screens/sales_report_screen.dart';
 import '../../features/sales/presentation/screens/sale_form_screen.dart';
 import '../../features/sales/presentation/bloc/sales_bloc.dart';
+// Reports screens
+import '../../features/reports/presentation/screens/reports_selection_screen.dart';
+import '../../features/reports/presentation/screens/sales_purchases_report_screen.dart';
+import '../../features/reports/presentation/screens/transfers_report_screen.dart';
+import '../../features/reports/presentation/screens/global_sales_today_screen.dart';
 
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
@@ -136,6 +141,10 @@ class AppNavigator extends StatelessWidget {
               ),
       '/sales/new': (context) => const SaleFormScreen(),
       '/sales/report': (context) => const SalesReportScreen(),
+          '/reports': (context) => const ReportsSelectionScreen(),
+          '/reports/sales_purchases': (context) => const SalesPurchasesReportScreen(),
+          '/reports/transfers': (context) => const TransfersReportScreen(),
+          '/reports/global_sales_today': (context) => const GlobalSalesTodayScreen(),
           '/sales/detail': (context) => const SalesListScreen(),
           // '/employees' route removed (employee_management feature deleted)
         },

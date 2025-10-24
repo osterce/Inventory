@@ -760,6 +760,56 @@ class SyncService {
     } catch (e) {
       try { developer.log('SyncService: error fetching remote inventory err=${e.toString()}', name: 'sync_service'); } catch (_) {}
     }
+      // Sales (remote -> local)
+      try {
+        try { developer.log('SyncService: fetching remote sales', name: 'sync_service'); } catch (_) {}
+        final dynamic sres = await client.from('sales').select('*, sale_items(*)');
+        final dynamic sdata = (sres is List) ? sres : (sres?.data);
+        if (sdata is List) {
+          try { developer.log('SyncService: fetched ${sdata.length} sales', name: 'sync_service'); } catch (_) {}
+          for (final item in sdata) {
+            try {
+              final id = item['id']?.toString();
+              final userId = item['user_id']?.toString();
+              final branchId = item['branch_id']?.toString();
+              final warehouseId = item['warehouse_id']?.toString();
+              final total = item.containsKey('total') && item['total'] != null ? (item['total'] as num).toDouble() : 0.0;
+              final status = item['status']?.toString();
+              final createdAt = item.containsKey('created_at') && item['created_at'] != null ? item['created_at']?.toString() : null;
+              final updatedAt = item.containsKey('updated_at') && item['updated_at'] != null ? item['updated_at']?.toString() : null;
+              final paymentMethod = item['payment_method']?.toString();
+              if (id != null) {
+                try {
+                  await db.customStatement('INSERT OR REPLACE INTO sales (id, user_id, branch_id, warehouse_id, total, status, created_at, updated_at, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, userId, branchId, warehouseId, total, status, createdAt, updatedAt, paymentMethod]);
+                } catch (_) {
+                  // fallback: try simple insert
+                  try {
+                    await db.customStatement("INSERT OR REPLACE INTO sales (id, user_id, branch_id, warehouse_id, total, status) VALUES ('$id', '${userId ?? ''}', '${branchId ?? ''}', '${warehouseId ?? ''}', ${total.toString()}, '${status ?? ''}')");
+                  } catch (_) {}
+                }
+
+                // Upsert sale_items if present
+                try {
+                  final items = item['sale_items'] as List<dynamic>? ?? item['items'] as List<dynamic>?;
+                  if (items != null) {
+                    for (final si in items) {
+                      try {
+                        final sid = si['id']?.toString() ?? '${id}_${si['product_id']?.toString() ?? 'item'}';
+                        final productId = si['product_id']?.toString();
+                        final qty = si.containsKey('quantity') && si['quantity'] != null ? (si['quantity'] as num).toInt() : 0;
+                        final price = si.containsKey('price') && si['price'] != null ? (si['price'] as num).toDouble() : 0.0;
+                        await db.customStatement('INSERT OR REPLACE INTO sale_items (sale_id, product_id, quantity, price, id) VALUES (?, ?, ?, ?, ?)', [id, productId, qty, price, sid]);
+                      } catch (_) {}
+                    }
+                  }
+                } catch (_) {}
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (e) {
+        try { developer.log('SyncService: error fetching/applying sales err=${e.toString()}', name: 'sync_service', error: e); } catch (_) {}
+      }
       try { developer.log('SyncService: syncRemoteToLocal END', name: 'sync_service'); } catch (_) {}
     // syncRemoteToLocal finished
   }

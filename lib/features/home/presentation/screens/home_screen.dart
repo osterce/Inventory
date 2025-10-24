@@ -402,6 +402,14 @@ class _AppDrawer extends StatelessWidget {
                           Navigator.of(context).pushNamed('/roles');
                         },
                       ),
+                      ListTile(
+                        leading: const Icon(Icons.insert_chart_outlined),
+                        title: const Text('Reportes'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          Navigator.of(context).pushNamed('/reports');
+                        },
+                      ),
                     ],
                   ],
                 );
