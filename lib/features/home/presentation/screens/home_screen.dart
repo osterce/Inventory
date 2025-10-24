@@ -8,15 +8,220 @@ import '../../../../di.dart';
 import '../../../../../core/data/sync/sync_service.dart';
 import '../../../login/data/repository/login_repository.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _syncing = false;
+  String? _role;
+  String? _name;
+  String? _branch;
+  bool? _isAdmin;
+  bool? _isVendor;
+
+  Future<void> _onSyncPressed() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    final scaffold = ScaffoldMessenger.of(context);
+    try {
+      await sl.get<SyncService>().syncRemoteToLocal().timeout(const Duration(seconds: 30));
+      if (!mounted) return;
+      scaffold.showSnackBar(const SnackBar(content: Text('Sincronización completada')));
+    } on TimeoutException catch (e) {
+      if (!mounted) return;
+      scaffold.showSnackBar(SnackBar(content: Text('Timeout sincronizando: ${e.message ?? 'tiempo agotado'}')));
+    } catch (e) {
+      if (!mounted) return;
+      scaffold.showSnackBar(SnackBar(content: Text('Error sincronizando: ${e.toString()}')));
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserRole();
+  }
+
+  Future<void> _loadUserRole() async {
+    try {
+      final info = await sl.get<LoginRepository>().getCurrentUserInfo();
+      if (!mounted) return;
+      final role = info?['role'] ?? '';
+      final roleLc = role.toLowerCase();
+      final name = info?['name'] ?? info?['username'] ?? '';
+      final branch = info?['branch'] ?? info?['branch_name'] ?? '';
+      setState(() {
+        _role = role;
+        _name = name.isNotEmpty ? name : null;
+        _branch = branch.isNotEmpty ? branch : null;
+        _isAdmin = roleLc == 'administrador';
+        _isVendor = roleLc == 'vendedor';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _role = null;
+        _name = null;
+        _branch = null;
+        _isAdmin = false;
+        _isVendor = false;
+      });
+    }
+  }
+
+  Widget _buildQuickTile(String label, IconData icon, String route) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          try {
+            Navigator.of(context).pushNamed(route);
+          } catch (_) {}
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(12.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 28, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(height: 8),
+              Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildTiles() {
+    final tiles = <Widget>[];
+
+    // Sales visible to vendors and admins
+    if ((_isAdmin ?? false) || (_isVendor ?? false)) {
+      tiles.add(_buildQuickTile('Ventas', Icons.point_of_sale, '/sales'));
+    }
+
+    // Admin-only tiles
+    if (_isAdmin ?? false) {
+      tiles.addAll([
+        _buildQuickTile('Productos', Icons.shopping_bag, '/products'),
+        _buildQuickTile('Inventario', Icons.inventory_2, '/inventory'),
+        _buildQuickTile('Sucursales', Icons.location_city, '/branches'),
+        _buildQuickTile('Almacenes', Icons.warehouse, '/warehouses'),
+        _buildQuickTile('Usuarios', Icons.manage_accounts, '/users'),
+        _buildQuickTile('Roles', Icons.security, '/roles'),
+      ]);
+    }
+
+    if (tiles.isEmpty) {
+      // If the user has no special permissions, show a helpful tile
+      tiles.add(
+        Card(
+          elevation: 1,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Text('No tienes accesos rápidos. Contacta con administrador.', textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return tiles;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final dateStr = DateTime.now().toLocal().toString().split(' ')[0];
+    final roleText = _role ?? '—';
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Home')),
-      drawer: _AppDrawer(),
-      body: const Center(child: Text('Welcome to Inventory Home')),
+      appBar: AppBar(
+        title: const Text('Inicio'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12.0),
+            child: _syncing
+                ? const Center(child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)))
+                : IconButton(onPressed: _onSyncPressed, icon: const Icon(Icons.sync)),
+          ),
+        ],
+      ),
+      drawer: const _AppDrawer(),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                elevation: 3,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    children: [
+                      CircleAvatar(radius: 28, backgroundColor: Theme.of(context).colorScheme.primary.withAlpha(26), child: Icon(Icons.storefront_outlined, color: Theme.of(context).colorScheme.primary)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Bienvenido!!', style: Theme.of(context).textTheme.titleLarge),
+                            const SizedBox(height: 6),
+                            if (_name != null) Text('$_name ', style: Theme.of(context).textTheme.bodyLarge),
+                            const SizedBox(height: 6),
+                            if (_branch != null) Text('$_branch ', style: Theme.of(context).textTheme.bodySmall),
+                            const SizedBox(height: 6),
+                            Text('$roleText ', style: Theme.of(context).textTheme.bodySmall),
+                            const SizedBox(height: 6),
+                            Text('Última sincronización: $dateStr', style: Theme.of(context).textTheme.bodySmall),
+                            const SizedBox(height: 8),
+                            Text('Accede rápidamente a las funciones principales', style: Theme.of(context).textTheme.bodySmall),
+                            // Nombre de usuario y sucursal solicitados
+                          ],
+                        ),
+                      ),
+                      // Sync button removed from welcome card (sync is available in AppBar)
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              Expanded(
+                child: _isAdmin == null || _isVendor == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : GridView.count(
+                        crossAxisCount: MediaQuery.of(context).size.width > 600 ? 4 : 3,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        children: _buildTiles(),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          try {
+            Navigator.of(context).pushNamed('/sales/new');
+          } catch (_) {}
+        },
+        icon: const Icon(Icons.add_shopping_cart),
+        label: const Text('Nueva venta'),
+      ),
     );
   }
 }
