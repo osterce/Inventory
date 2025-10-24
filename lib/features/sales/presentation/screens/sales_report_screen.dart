@@ -3,6 +3,7 @@ import '../../../../di.dart';
 import '../../../../core/data/local/app_database.dart';
 import 'package:intl/intl.dart';
 import '../../../login/data/datasources/login_local_data_source.dart';
+import 'package:flutter/services.dart';
 
 class SalesReportScreen extends StatefulWidget {
   const SalesReportScreen({super.key});
@@ -53,10 +54,53 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
               final id = row['id']?.toString() ?? '';
               final total = row['total']?.toString() ?? '0';
               final items = row['items'] as List<dynamic>? ?? [];
-              return ListTile(
-                title: Text('Venta $id'),
-                subtitle: Text('Total: $total - Items: ${items.length}'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SalesReportDetailScreen(saleId: id))),
+              // Present sale as a card with a compact header and highlighted total
+              final nf = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
+              double totalValue = 0.0;
+              try {
+                totalValue = (row['total'] is num) ? (row['total'] as num).toDouble() : double.tryParse(total) ?? 0.0;
+              } catch (_) {}
+              final totalFormatted = nf.format(totalValue);
+
+              String dateStr = '';
+              try {
+                final raw = row['created_at'] ?? row['updated_at'];
+                DateTime? parsed;
+                if (raw != null) parsed = DateTime.tryParse(raw.toString());
+                if (parsed == null) {
+                  final nid = int.tryParse(row['id'].toString());
+                  if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
+                }
+                if (parsed != null) dateStr = '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+              } catch (_) {}
+
+              return Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                elevation: 2,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SalesReportDetailScreen(saleId: id))),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(children: [
+                      const CircleAvatar(radius: 20, child: Icon(Icons.receipt_long, size: 20)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Venta $id', style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 6),
+                          Text('Items: ${items.length}${dateStr.isNotEmpty ? ' • $dateStr' : ''}', style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                        ]),
+                      ),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text(totalFormatted, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                        const SizedBox(height: 6),
+                        const Icon(Icons.chevron_right, color: Colors.black45)
+                      ])
+                    ]),
+                  ),
+                ),
               );
             },
           );
@@ -66,9 +110,29 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
   }
 }
 
-class SalesReportDetailScreen extends StatelessWidget {
+class SalesReportDetailScreen extends StatefulWidget {
   final String saleId;
   const SalesReportDetailScreen({required this.saleId, super.key});
+
+  @override
+  State<SalesReportDetailScreen> createState() => _SalesReportDetailScreenState();
+}
+
+class _SalesReportDetailScreenState extends State<SalesReportDetailScreen> {
+  late Future<Map<String, dynamic>?> _futureSale;
+
+  @override
+  void initState() {
+    super.initState();
+    _futureSale = _loadSale(widget.saleId);
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _futureSale = _loadSale(widget.saleId);
+    });
+    await _futureSale;
+  }
 
   Future<Map<String, dynamic>?> _loadSale(String id) async {
     final db = sl.get<AppDatabase>();
@@ -127,85 +191,131 @@ class SalesReportDetailScreen extends StatelessWidget {
     return data;
   }
 
+  String _formatDate(Map<String, dynamic> s) {
+    try {
+      final raw = s['created_at'] ?? s['updated_at'];
+      DateTime? parsed;
+      if (raw != null) parsed = DateTime.tryParse(raw.toString());
+      if (parsed == null) {
+        final nid = int.tryParse(s['id'].toString());
+        if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
+      }
+      if (parsed != null) {
+        return '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year} ${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}:${parsed.second.toString().padLeft(2, '0')}';
+      }
+    } catch (_) {}
+    return 'No disponible';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final nf = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
+    final messenger = ScaffoldMessenger.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Detalle de venta')),
-      body: FutureBuilder<Map<String, dynamic>?>(
-        future: _loadSale(saleId),
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-          final s = snap.data;
-          if (s == null) return const Center(child: Text('Venta no encontrada'));
-          final items = (s['items'] as List).cast<Map<String, dynamic>>();
-          // parse date
-          String formatted = 'No disponible';
-          try {
-            final raw = s['created_at'] ?? s['updated_at'];
-            DateTime? parsed;
-            if (raw != null) parsed = DateTime.tryParse(raw.toString());
-            if (parsed == null) {
-              final nid = int.tryParse(s['id'].toString());
-              if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
+      appBar: AppBar(title: const Text('Detalle de venta'), actions: [
+        IconButton(
+          icon: const Icon(Icons.copy),
+          tooltip: 'Copiar detalles',
+          onPressed: () async {
+            try {
+              final s = await _futureSale;
+              if (s == null) return;
+              final copyTxt = 'Venta ${s['id']} - Total: ${s['total'] ?? ''} - Usuario: ${s['user_name'] ?? s['user_id'] ?? ''}';
+              await Clipboard.setData(ClipboardData(text: copyTxt));
+              messenger.showSnackBar(const SnackBar(content: Text('Detalles copiados')));
+            } catch (_) {}
+          },
+        )
+      ]),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: FutureBuilder<Map<String, dynamic>?>(
+          future: _futureSale,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            final s = snap.data;
+            if (s == null) return const Center(child: Text('Venta no encontrada'));
+            final items = (s['items'] as List).cast<Map<String, dynamic>>();
+
+            // Prepare summaries
+            double computedTotal = 0.0;
+            int totalQuantity = 0;
+            for (final it in items) {
+              final qty = (it['quantity'] is num) ? (it['quantity'] as num).toInt() : int.tryParse(it['quantity']?.toString() ?? '0') ?? 0;
+              final price = (it['price'] is num) ? (it['price'] as num).toDouble() : double.tryParse(it['price']?.toString() ?? '0') ?? 0.0;
+              final subtotal = qty * price;
+              computedTotal += subtotal;
+              totalQuantity += qty;
+              it['subtotal_formatted'] = nf.format(subtotal);
+              it['price_formatted'] = nf.format(price);
             }
-            if (parsed != null) formatted = '${parsed.day.toString().padLeft(2,'0')}/${parsed.month.toString().padLeft(2,'0')}/${parsed.year} ${parsed.hour.toString().padLeft(2,'0')}:${parsed.minute.toString().padLeft(2,'0')}:${parsed.second.toString().padLeft(2,'0')}';
-          } catch (_) {}
+            final totalFormatted = nf.format(computedTotal);
+            final dateStr = _formatDate(s);
 
-          // Prepare currency formatter and computed summaries
-          final nf = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
-          double computedTotal = 0.0;
-          int totalQuantity = 0;
-          final distinctIds = <String>{};
-          for (final it in items) {
-            final qty = (it['quantity'] is num) ? (it['quantity'] as num).toInt() : int.tryParse(it['quantity']?.toString() ?? '0') ?? 0;
-            final price = (it['price'] is num) ? (it['price'] as num).toDouble() : double.tryParse(it['price']?.toString() ?? '0') ?? 0.0;
-            final subtotal = qty * price;
-            computedTotal += subtotal;
-            totalQuantity += qty;
-            distinctIds.add((it['product_id'] ?? '').toString());
-            // store formatted subtotal for display
-            it['subtotal_formatted'] = nf.format(subtotal);
-            it['price_formatted'] = nf.format(price);
-          }
-
-          final totalFormatted = nf.format(computedTotal);
-
-          return Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Usuario: ${s['user_name'] ?? s['user_id'] ?? ''}'),
-              Text('Sucursal: ${s['branch_name'] ?? s['branch_id'] ?? ''}'),
-              Text('Almacén: ${s['warehouse_name'] ?? s['warehouse_id'] ?? ''}'),
-              Text('Método de pago: ${s['payment_method'] ?? s['paymentMethod'] ?? 'Desconocido'}'),
-              Text('Fecha: $formatted'),
-              const SizedBox(height: 12),
-              const Text('Items:'),
-              const SizedBox(height: 8),
-              // Use shrinkWrap list so it takes only the needed space and Total appears right after
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: items.length,
-                itemBuilder: (ctx, i) {
-                  final it = items[i];
-                  final pname = it['product_name'] ?? it['product_id'];
-                  final qty = it['quantity']?.toString() ?? '0';
-                  final subtotalFmt = it['subtotal_formatted'] ?? nf.format(((int.tryParse(it['quantity']?.toString() ?? '0') ?? 0) * (double.tryParse(it['price']?.toString() ?? '0') ?? 0.0)));
-                  return ListTile(
-                    title: Text(pname),
-                    subtitle: Text('Cantidad: $qty'),
-                    trailing: Text(subtotalFmt),
-                    dense: true,
-                    visualDensity: const VisualDensity(vertical: -2),
-                  );
-                },
-              ),// Summary
-              Text('Total items: $totalQuantity'),
-              const SizedBox(height: 8),
-              Text('Total: $totalFormatted', style: Theme.of(context).textTheme.titleSmall),
-            ]),
-          );
-        },
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16.0),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Card(
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Venta ${s['id']}', style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 6),
+                          Text('Usuario: ${s['user_name'] ?? s['user_id'] ?? ''}'),
+                        ]),
+                      ),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Chip(label: Text(s['payment_method'] ?? s['paymentMethod'] ?? 'Desconocido')),
+                        const SizedBox(height: 8),
+                        Text(dateStr, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                      ])
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  elevation: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Items', style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 8),
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (ctx, i) {
+                          final it = items[i];
+                          final pname = it['product_name'] ?? it['product_id'];
+                          final qty = it['quantity']?.toString() ?? '0';
+                          final subtotalFmt = it['subtotal_formatted'] ?? nf.format(((int.tryParse(it['quantity']?.toString() ?? '0') ?? 0) * (double.tryParse(it['price']?.toString() ?? '0') ?? 0.0)));
+                          return ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                            title: Text(pname),
+                            subtitle: Text('Cantidad: $qty • Precio: ${it['price_formatted'] ?? ''}'),
+                            trailing: Text(subtotalFmt, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          );
+                        },
+                      )
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('Total items: $totalQuantity'),
+                  Text(totalFormatted, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                ])
+              ]),
+            );
+          },
+        ),
       ),
     );
   }
