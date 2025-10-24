@@ -128,9 +128,9 @@ class _WarehouseListScreenState extends State<WarehouseListScreen> {
               separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final w = filtered[i];
-                final initials = w.name.isNotEmpty
-                    ? w.name.trim().split(RegExp('\s+')).map((s) => s.isNotEmpty ? s[0] : '').take(2).join()
-                    : '?';
+        final initials = w.name.isNotEmpty
+          ? w.name.trim().split(RegExp(r'\s+')).map((s) => s.isNotEmpty ? s[0] : '').take(2).join()
+          : '?';
                 return ListTile(
                   leading: CircleAvatar(child: Text(initials.toUpperCase())),
                   title: Text(w.name),
@@ -239,7 +239,7 @@ class _WarehouseFormScreenState extends State<WarehouseFormScreen> {
       final res = await sl.get<GetBranches>().call();
       res.fold((f) {
         // ignore: avoid_print
-        print('Failed to load branches: \\${f.message}');
+        print('Failed to load branches: ${f.message}');
       }, (list) {
         setState(() {
           _branches = list.cast<branch_entity.Branch>();
