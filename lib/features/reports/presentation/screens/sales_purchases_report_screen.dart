@@ -54,12 +54,12 @@ class _SalesPurchasesReportScreenState extends State<SalesPurchasesReportScreen>
       if (toStr != null) {
         whereParts.add("((created_at IS NOT NULL AND date(created_at) <= '$toStr') OR (updated_at IS NOT NULL AND date(updated_at) <= '$toStr') OR (trim(id) <> '' AND date(datetime(CAST(id AS INTEGER)/1000, 'unixepoch')) <= '$toStr'))");
       }
-      var whereSql = whereParts.isNotEmpty ? 'WHERE ' + whereParts.join(' AND ') : '';
+  var whereSql = whereParts.isNotEmpty ? 'WHERE ${whereParts.join(' AND ')}' : '';
       if (whereSql.isEmpty && branchCond.isNotEmpty) {
         whereSql = 'WHERE 1=1';
       }
       if (branchCond.isNotEmpty) {
-        whereSql = (whereSql.isEmpty ? 'WHERE 1=1' : whereSql) + ' $branchCond';
+        whereSql = '${whereSql.isEmpty ? 'WHERE 1=1' : whereSql} $branchCond';
       }
       final sql = "SELECT id, user_id, branch_id, total, status, created_at FROM sales $whereSql ORDER BY created_at DESC LIMIT 1000";
       debugPrint('[reports] SQL: $sql');
@@ -175,7 +175,7 @@ class _SalesPurchasesReportScreenState extends State<SalesPurchasesReportScreen>
       debugPrint(st.toString());
       // Also show a SnackBar so the user sees the error
       try {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error generando reporte: ${e.toString()}')));
+  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error generando reporte: ${e.toString()}')));
       } catch (_) {}
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -195,7 +195,7 @@ class _SalesPurchasesReportScreenState extends State<SalesPurchasesReportScreen>
       await _runReport();
     } on Exception catch (e) {
       debugPrint('[reports] Sync failed: $e');
-      if (mounted) scaffold.showSnackBar(SnackBar(content: Text('Error sincronizando: ${e.toString()}')));
+              if (mounted) scaffold.showSnackBar(SnackBar(content: Text('Error sincronizando: ${e.toString()}')));
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -295,11 +295,11 @@ class _SalesPurchasesReportScreenState extends State<SalesPurchasesReportScreen>
                   return Card(
                     child: ListTile(
                       title: Text('Venta $id'),
-                      subtitle: Text('${r['branch_id'] ?? ''} • ${status} • ${created.split(' ').first}'),
+                        subtitle: Text('${r['branch_id'] ?? ''} • $status • ${created.split(' ').first}'),
                       trailing: Text(_fmt.format(total)),
                     ),
                   );
-                }).toList(),
+                  }),
               ],
             ],
           ),

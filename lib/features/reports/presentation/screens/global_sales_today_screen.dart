@@ -42,14 +42,20 @@ class _GlobalSalesTodayScreenState extends State<GlobalSalesTodayScreen> {
       for (final r in data) {
         sum += (r['total'] as num?)?.toDouble() ?? 0.0;
       }
-      if (mounted) setState(() {
-        _rows = data;
-        _total = sum;
-      });
+      if (mounted) {
+        setState(() {
+          _rows = data;
+          _total = sum;
+        });
+      }
     } catch (e) {
       // ignore
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -65,7 +71,11 @@ class _GlobalSalesTodayScreenState extends State<GlobalSalesTodayScreen> {
         final name = b.name.toString();
         if (id.isNotEmpty) mapped.add({'id': id, 'name': name.isNotEmpty ? name : id});
       }
-      if (mounted) setState(() => _branches = mapped);
+      if (mounted) {
+        setState(() {
+          _branches = mapped;
+        });
+      }
     } catch (_) {
       // ignore and keep default
     }
@@ -136,11 +146,11 @@ class _GlobalSalesTodayScreenState extends State<GlobalSalesTodayScreen> {
                 return Card(
                   child: ListTile(
                     title: Text('Venta $id'),
-                    subtitle: Text('${r['branch_id'] ?? ''} • ${status} • ${created.split(' ').first}'),
+                    subtitle: Text('${r['branch_id'] ?? ''} • $status • ${created.split(' ').first}'),
                     trailing: Text(_fmt.format(total)),
                   ),
                 );
-              }).toList(),
+              }),
             ],
           ),
         ),

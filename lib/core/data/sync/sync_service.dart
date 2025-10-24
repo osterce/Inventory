@@ -5,10 +5,22 @@ import '../local/daos.dart';
 import 'package:drift/drift.dart' as d;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:developer' as developer;
+import 'dart:async';
 
 class SyncService {
   final AppDatabase db;
   final SupabaseClient client;
+
+  // Last successful sync timestamp (UTC). Exposed to callers and via stream so
+  // UI can display the real last-sync time.
+  DateTime? _lastSyncUtc;
+  final StreamController<DateTime?> _lastSyncController = StreamController<DateTime?>.broadcast();
+
+  /// Stream of last sync timestamps (UTC). Emits a value whenever last sync is updated.
+  Stream<DateTime?> get lastSyncStream => _lastSyncController.stream;
+
+  /// Last sync timestamp in UTC, or null if never synced.
+  DateTime? get lastSyncUtc => _lastSyncUtc;
 
   SyncService(this.db, this.client);
 
@@ -455,6 +467,11 @@ class SyncService {
       }
     }
     try { developer.log('SyncService: syncLocalToRemote END', name: 'sync_service'); } catch (_) {}
+    // Update last-sync timestamp (UTC) and notify listeners
+    try {
+      _lastSyncUtc = DateTime.now().toUtc();
+      _lastSyncController.add(_lastSyncUtc);
+    } catch (_) {}
   }
 
   /// Pull remote rows from Supabase and upsert into local DB
@@ -811,6 +828,11 @@ class SyncService {
         try { developer.log('SyncService: error fetching/applying sales err=${e.toString()}', name: 'sync_service', error: e); } catch (_) {}
       }
       try { developer.log('SyncService: syncRemoteToLocal END', name: 'sync_service'); } catch (_) {}
+      // Update last-sync timestamp (UTC) and notify listeners
+      try {
+        _lastSyncUtc = DateTime.now().toUtc();
+        _lastSyncController.add(_lastSyncUtc);
+      } catch (_) {}
     // syncRemoteToLocal finished
   }
 }

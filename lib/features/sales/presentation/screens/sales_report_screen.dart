@@ -26,12 +26,53 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
     final List<Map<String, dynamic>> out = [];
     if (userId == null) return out;
     final rows = await db.customSelect("SELECT * FROM sales WHERE user_id = '${userId.replaceAll("'", "''")}' ORDER BY created_at DESC").get();
+
+    // Load branches once and build a map id->name for display
+    Map<String, String> branchMap = {};
+    try {
+      final bl = await db.getAllBranches();
+      for (final b in bl) {
+        final id = b.id.toString();
+        final name = b.name.toString();
+        if (id.isNotEmpty) branchMap[id] = name.isNotEmpty ? name : id;
+      }
+    } catch (_) {}
+
     for (final r in rows) {
       final data = Map<String, dynamic>.from(r.data);
       final sid = (data['id']?.toString() ?? '').replaceAll("'", "''");
       final itemsRows = await db.customSelect("SELECT product_id, quantity, price FROM sale_items WHERE sale_id = '$sid'").get();
       final items = itemsRows.map((ir) => {'product_id': ir.data['product_id'], 'quantity': ir.data['quantity'], 'price': ir.data['price']}).toList();
       data['items'] = items;
+
+      // Resolve branch name if possible
+      try {
+        final bid = data['branch_id']?.toString() ?? '';
+        if (bid.isNotEmpty && branchMap.containsKey(bid)) {
+          data['branch_name'] = branchMap[bid];
+        } else {
+          data['branch_name'] = bid.isNotEmpty ? bid : '—';
+        }
+      } catch (_) {
+        data['branch_name'] = data['branch_id']?.toString() ?? '—';
+      }
+
+      // diagnostics removed
+
+      // Parse created_at/updated_at or derive from id epoch for an effective date
+      try {
+        DateTime? parsed;
+        final raw = data['created_at'] ?? data['updated_at'];
+        if (raw != null) parsed = DateTime.tryParse(raw.toString());
+        if (parsed == null) {
+          final nid = int.tryParse(data['id']?.toString() ?? '');
+          if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
+        }
+        data['parsed_created_at'] = parsed; // may be null
+      } catch (_) {
+        data['parsed_created_at'] = null;
+      }
+
       out.add(data);
     }
     return out;
@@ -40,69 +81,122 @@ class _SalesReportScreenState extends State<SalesReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Detalle de ventas')),
+      appBar: AppBar(title: const Text('Ventas - Hoy')),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _loadSalesForUser(),
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
           final rows = snap.data ?? [];
           if (rows.isEmpty) return const Center(child: Text('No hay ventas para este usuario'));
-          return ListView.builder(
-            itemCount: rows.length,
-            itemBuilder: (context, i) {
-              final row = rows[i];
-              final id = row['id']?.toString() ?? '';
-              final total = row['total']?.toString() ?? '0';
-              final items = row['items'] as List<dynamic>? ?? [];
-              // Present sale as a card with a compact header and highlighted total
-              final nf = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
-              double totalValue = 0.0;
-              try {
-                totalValue = (row['total'] is num) ? (row['total'] as num).toDouble() : double.tryParse(total) ?? 0.0;
-              } catch (_) {}
-              final totalFormatted = nf.format(totalValue);
 
-              String dateStr = '';
-              try {
-                final raw = row['created_at'] ?? row['updated_at'];
-                DateTime? parsed;
-                if (raw != null) parsed = DateTime.tryParse(raw.toString());
-                if (parsed == null) {
-                  final nid = int.tryParse(row['id'].toString());
-                  if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
-                }
-                if (parsed != null) dateStr = '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
-              } catch (_) {}
+          // Compute summary: total and branch info (use resolved branch names)
+          double totalSum = 0.0;
+          final branchNames = <String>{};
+          for (final row in rows) {
+            try {
+              totalSum += (row['total'] is num) ? (row['total'] as num).toDouble() : double.tryParse(row['total']?.toString() ?? '0') ?? 0.0;
+            } catch (_) {}
+            final bname = row['branch_name']?.toString() ?? '';
+            if (bname.isNotEmpty) branchNames.add(bname);
+          }
+          final nfSummary = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
+          // Determine effective report date from parsed_created_at values present in rows
+          final dates = <DateTime>[];
+          for (final r in rows) {
+            final p = r['parsed_created_at'];
+            if (p is DateTime) dates.add(p);
+          }
+          String summaryDate;
+          if (dates.isEmpty) {
+            summaryDate = DateFormat('dd/MM/yy').format(DateTime.now());
+          } else {
+            dates.sort();
+            final first = dates.first;
+            final last = dates.last;
+            final fmt = DateFormat('dd/MM/yy');
+            summaryDate = (first.year == last.year && first.month == last.month && first.day == last.day)
+                ? fmt.format(first)
+                : '${fmt.format(first)} - ${fmt.format(last)}';
+          }
+          final branchLabel = branchNames.isEmpty ? '—' : (branchNames.length == 1 ? branchNames.first : 'Varias sucursales');
+          // diagnostics removed
 
-              return Card(
+          // Build a ListView with a summary card followed by the sale cards
+          return ListView(
+            children: [
+              Card(
                 margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 elevation: 2,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SalesReportDetailScreen(saleId: id))),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    child: Row(children: [
-                      const CircleAvatar(radius: 20, child: Icon(Icons.receipt_long, size: 20)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Venta $id', style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 6),
-                          Text('Items: ${items.length}${dateStr.isNotEmpty ? ' • $dateStr' : ''}', style: const TextStyle(color: Colors.black54, fontSize: 13)),
-                        ]),
-                      ),
-                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text(totalFormatted, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
-                        const SizedBox(height: 6),
-                        const Icon(Icons.chevron_right, color: Colors.black45)
-                      ])
-                    ]),
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Resumen de ventas - $summaryDate', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(branchLabel, style: const TextStyle(color: Colors.black54)),
+                    const SizedBox(height: 6),
+                    Text('Total: ${nfSummary.format(totalSum)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  ]),
                 ),
-              );
-            },
+              ),
+              const SizedBox(height: 6),
+              // Then the list of sales
+              ...rows.map((row) {
+                final id = row['id']?.toString() ?? '';
+                final total = row['total']?.toString() ?? '0';
+                final items = row['items'] as List<dynamic>? ?? [];
+                // Present sale as a card with a compact header and highlighted total
+                final nf = NumberFormat.currency(locale: 'es_BO', symbol: 'Bs ');
+                double totalValue = 0.0;
+                try {
+                  totalValue = (row['total'] is num) ? (row['total'] as num).toDouble() : double.tryParse(total) ?? 0.0;
+                } catch (_) {}
+                final totalFormatted = nf.format(totalValue);
+
+                String dateStr = '';
+                try {
+                  final raw = row['created_at'] ?? row['updated_at'];
+                  DateTime? parsed;
+                  if (raw != null) parsed = DateTime.tryParse(raw.toString());
+                  if (parsed == null) {
+                    final nid = int.tryParse(row['id'].toString());
+                    if (nid != null && nid > 1000000000000) parsed = DateTime.fromMillisecondsSinceEpoch(nid);
+                  }
+                  if (parsed != null) dateStr = '${parsed.day.toString().padLeft(2, '0')}/${parsed.month.toString().padLeft(2, '0')}/${parsed.year}';
+                } catch (_) {}
+
+                final branchNameForRow = row['branch_name']?.toString() ?? '—';
+
+                return Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SalesReportDetailScreen(saleId: id))),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      child: Row(children: [
+                        const CircleAvatar(radius: 20, child: Icon(Icons.receipt_long, size: 20)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Venta $id', style: Theme.of(context).textTheme.titleMedium),
+                            const SizedBox(height: 6),
+                            Text('Items: ${items.length}${dateStr.isNotEmpty ? ' • $dateStr' : ''}${branchNameForRow != '—' ? ' • $branchNameForRow' : ''}', style: const TextStyle(color: Colors.black54, fontSize: 13)),
+                          ]),
+                        ),
+                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text(totalFormatted, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                          const SizedBox(height: 6),
+                          const Icon(Icons.chevron_right, color: Colors.black45)
+                        ])
+                      ]),
+                    ),
+                  ),
+                );
+              }),
+            ],
           );
         },
       ),

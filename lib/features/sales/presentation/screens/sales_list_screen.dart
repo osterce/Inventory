@@ -88,7 +88,7 @@ class _SalesListScreenState extends State<SalesListScreen> {
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.receipt_long, size: 44, color: cs.onSecondary),
                             const SizedBox(height: 12),
-                            Text('Detalle de ventas', style: theme.textTheme.titleMedium?.copyWith(color: cs.onSecondary, fontWeight: FontWeight.w600)),
+                            Text('Ventas Realizadas', style: theme.textTheme.titleMedium?.copyWith(color: cs.onSecondary, fontWeight: FontWeight.w600)),
                           ]),
                         ),
                       ),

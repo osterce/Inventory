@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 // DI and services
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -22,6 +23,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _branch;
   bool? _isAdmin;
   bool? _isVendor;
+  DateTime? _lastSync;
+  StreamSubscription<DateTime?>? _lastSyncSub;
 
   Future<void> _onSyncPressed() async {
     if (_syncing) return;
@@ -46,6 +49,23 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadUserRole();
+    // Subscribe to SyncService last-sync updates so the UI shows the real
+    // last operation time instead of DateTime.now(). This will update when
+    // syncLocalToRemote or syncRemoteToLocal sets the timestamp.
+    try {
+      final svc = sl.get<SyncService>();
+      _lastSync = svc.lastSyncUtc?.toLocal();
+      _lastSyncSub = svc.lastSyncStream.listen((dt) {
+        if (!mounted) return;
+        setState(() => _lastSync = dt?.toLocal());
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _lastSyncSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadUserRole() async {
@@ -118,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildQuickTile('Almacenes', Icons.warehouse, '/warehouses'),
         _buildQuickTile('Usuarios', Icons.manage_accounts, '/users'),
         _buildQuickTile('Roles', Icons.security, '/roles'),
+        _buildQuickTile('Reportes', Icons.insert_chart_outlined, '/reports'),
       ]);
     }
 
@@ -141,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateTime.now().toLocal().toString().split(' ')[0];
+  final dateStr = _lastSync != null ? DateFormat('dd/MM/yy HH:mm').format(_lastSync!) : 'Nunca sincronizado';
     final roleText = _role ?? '—';
 
     return Scaffold(
