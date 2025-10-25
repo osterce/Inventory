@@ -11,15 +11,11 @@ class SyncService {
   final AppDatabase db;
   final SupabaseClient client;
 
-  // Last successful sync timestamp (UTC). Exposed to callers and via stream so
-  // UI can display the real last-sync time.
   DateTime? _lastSyncUtc;
   final StreamController<DateTime?> _lastSyncController = StreamController<DateTime?>.broadcast();
 
-  /// Stream of last sync timestamps (UTC). Emits a value whenever last sync is updated.
   Stream<DateTime?> get lastSyncStream => _lastSyncController.stream;
 
-  /// Last sync timestamp in UTC, or null if never synced.
   DateTime? get lastSyncUtc => _lastSyncUtc;
 
   SyncService(this.db, this.client);
